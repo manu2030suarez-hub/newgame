@@ -1328,7 +1328,9 @@ function create(scene, renderer, opts = {}) {
       root.rotation.set(Number(item.rx)||0, Number(item.ry)||0, Number(item.rz)||0);
       root.scale.set(Math.max(.01,Number(item.sx)||1),Math.max(.01,Number(item.sy)||1),Math.max(.01,Number(item.sz)||1));
       root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-      sharedMapGroup.add(root);
+      sharedMapGroup.add(root); root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(root), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+      colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
     }, undefined, err => console.warn('No se pudo cargar objeto del mapa compartido:', item.url, err));
   }
   const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
