@@ -635,11 +635,11 @@ function addFootprint(side){
   if(!onGround||fallMode!=='none')return;
   const forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)),right=new THREE.Vector3(forward.z,0,-forward.x);
   const x=player.position.x+right.x*side*.14-forward.x*.10,z=player.position.z+right.z*side*.14-forward.z*.10;
-  const shore=beach.shoreZ(x),d=z-shore;if(d<-.1||d>25)return;
-  const surf=beach.surfaceInfoAt?.(x,z,player.position.y+.45);if(surf&&surf.type!=='sand')return;
-  const wet=!!(rainActive||stormActive||(surf&&surf.wet));
-  const mesh=new THREE.Mesh(footprintGeo,footprintMat.clone());mesh.position.set(x,(surf?.height??beach.heightAt(x,z))+.018,z);mesh.rotation.y=yaw+(side<0?-.05:.05);
-  mesh.material.color.setHex(wet?0x65503b:0xb6a184);mesh.material.opacity=wet?.58:.27;mesh.userData.life=0;mesh.userData.lifeMax=wet?34:11;mesh.userData.baseOpacity=mesh.material.opacity;scene.add(mesh);footprints.push(mesh);
+  const shore=beach.shoreZ(x),d=z-shore;if(d<-.65||d>25)return;
+  const surf=beach.surfaceInfoAt?.(x,z,player.position.y+.65);if(surf&&surf.type!=='sand')return;
+  const wet=!!(rainActive||stormActive||waterExitTrail||(surf&&surf.wet));
+  const mesh=new THREE.Mesh(footprintGeo,footprintMat.clone());mesh.position.set(x,(surf?.height??beach.heightAt(x,z))+.022,z);mesh.rotation.y=yaw+(side<0?-.05:.05);
+  mesh.material.color.setHex(wet?0x554538:0xb6a184);mesh.material.opacity=wet?.68:.27;mesh.userData.life=0;mesh.userData.lifeMax=wet?42:11;mesh.userData.baseOpacity=mesh.material.opacity;scene.add(mesh);footprints.push(mesh);
   if(footprints.length>100){const old=footprints.shift();scene.remove(old);old.material.dispose();}
 }
 function addAnimalFootprints(x,z,heading,species){
@@ -655,9 +655,12 @@ function updateFootprints(dt){
   if(wasInWater&&h>=-.02){waterExitTrail=true;wasInWater=false;footprintTimer=0;}
   if(waterExitTrail&&player.position.z-beach.shoreZ(player.position.x)>25)waterExitTrail=false;
   const moving=(keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||Math.hypot(touchMove.x,touchMove.z)>.12);
-  if(moving&&onGround&&fallMode==='none'){
+  if(moving&&onGround&&fallMode==='none'&&!swimming){
     footstepPrintClock-=dt;
-    if(footstepPrintClock<=0){addFootprint(footprintSide);footprintSide*=-1;footstepPrintClock=(keys.ShiftLeft||keys.ShiftRight||touchRunActive)?.29:.43;}
+    if(footstepPrintClock<=0){
+      addFootprint(footprintSide);footprintSide*=-1;
+      footstepPrintClock=waterExitTrail?.30:((keys.ShiftLeft||keys.ShiftRight||touchRunActive)?.29:.43);
+    }
   }else footstepPrintClock=Math.min(footstepPrintClock,.12);
   for(let i=footprints.length-1;i>=0;i--){const f=footprints[i];f.userData.life+=dt;const max=f.userData.lifeMax||24,t=f.userData.life/max;if(t>=1){scene.remove(f);f.material.dispose();footprints.splice(i,1);}else f.material.opacity=(f.userData.baseOpacity??.3)*(1-t)*(1-t);}
 }
