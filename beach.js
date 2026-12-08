@@ -206,7 +206,8 @@ void main(){
   vec3 displaced=position;
   vec3 baseWorld=(modelMatrix*vec4(position,1.)).xyz;
   vec2 p=baseWorld.xz;float depth=max(0.,-bwTerrH(p));
-  float shoreFade=smoothstep(.015,1.35,depth);
+  // La ola conserva movimiento en aguas someras: no se apaga antes de alcanzar la arena.
+  float shoreFade=mix(.42,1.,smoothstep(.0,2.8,depth));
   vec2 d1=normalize(vec2(.15,1.)),d2=normalize(vec2(-.45,1.));
   float k1=6.2831853/64.,k2=6.2831853/32.;
   float ph1=k1*dot(d1,p)-sqrt(9.81*k1)*uTime;
@@ -279,28 +280,30 @@ void main(){
   // Borde de costa irregular: ruido en varias escalas rompe la línea recta
   // y evita las bandas sinusoidales repetidas en la espuma.
   float d0=p.y-bwShoreZ(p.x);
-  float shorelineNoise=(bwFbm(p*.19+vec2(3.7,-uTime*.018))-.5)*.82
-                     +(bwNoise(p*1.15+vec2(uTime*.035,8.1))-.5)*.24;
+  float shorelineNoise=(bwFbm(p*.19+vec2(3.7,-uTime*.018))-.5)*1.05
+                     +(bwNoise(p*1.15+vec2(uTime*.035,8.1))-.5)*.34;
   float q=max(-(d0+shorelineNoise),0.);
-  float n=bwFbm(p*.58+vec2(uTime*.055,-uTime*.032));
-  float micro=bwFbm(p*2.35+vec2(13.2,-7.4));
-  float runup=.9+1.15*sin(uTime*.62-q*.24+p.x*.025);
-  float edge=(1.-smoothstep(.02,1.45,depth))*(.22+.78*n);
-  float bandDist=abs(q-(runup+1.35*n));
-  float brokenBand=(1.-smoothstep(.12,1.15,bandDist))*(1.-smoothstep(4.5,15.,q));
-  float lace=(bwFbm(p*1.55+vec2(uTime*.075,4.))-.42)*.82;
-  float surf=brokenBand*smoothstep(.16,.52,micro+lace);
-  surf*=1.-smoothstep(8.,27.,q);
-  surf*=1.+bigSet*.85;
-  float crestFoam=smoothstep(.22,.38,vWaveHeight)*(1.-smoothstep(.48,.62,vWaveHeight));
-  crestFoam*=smoothstep(2.5,7.,depth);
-  float foam=clamp(edge*.72+surf*1.12+crestFoam*.24,0.,1.);
-  col=mix(col,vec3(.88,.94,.94),foam*.84);
+  float n=bwFbm(p*.48+vec2(uTime*.055,-uTime*.032));
+  float micro=bwFbm(p*2.8+vec2(13.2,-7.4));
+  float runup=1.8+1.65*sin(uTime*.62-q*.24+p.x*.025);
+  float edge=(1.-smoothstep(.015,2.0,depth))*(.18+.82*n);
+  float bandDist=abs(q-(runup+1.7*n));
+  float brokenBand=(1.-smoothstep(.08,1.55,bandDist))*(1.-smoothstep(5.5,19.,q));
+  float lace=(bwFbm(p*1.8+vec2(uTime*.075,4.))-.40)*1.05;
+  float surf=brokenBand*smoothstep(.12,.46,micro+lace);
+  surf*=1.-smoothstep(10.,29.,q);
+  surf*=1.+bigSet*1.05;
+  float crestFoam=smoothstep(.08,.22,vWaveHeight)*(1.-smoothstep(.32,.48,vWaveHeight));
+  crestFoam*=smoothstep(.0,1.8,depth);
+  float foam=clamp(edge*.88+surf*1.55+crestFoam*.48,0.,1.);
+  // Blanco mate y opaco: espuma visible, no un simple reflejo brillante.
+  vec3 foamWhite=vec3(.96,.985,1.);
+  col=mix(col,foamWhite,clamp(foam*.96,0.,.96));
   // Variación orgánica y muy sutil de luz bajo el agua, sin mosaicos visibles.
   float waterGrain=bwFbm(p*.42+vec2(uTime*.025,5.));
   col*=.97+.06*waterGrain;
 
-  float shoreFade=smoothstep(.002,.72,depth);
+  float shoreFade=smoothstep(.001,.20,depth);
   float a=clamp(.34+depth*.46,0.,.96)*shoreFade;
   a=max(a,foam*.78*smoothstep(.002,.055,depth));
   gl_FragColor=vec4(col,a);
@@ -615,12 +618,8 @@ function create(scene, renderer, opts = {}) {
     const mountainZone = 1 - ss(112, 142, Math.hypot(x - 76, z - 82));
     const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - mountainZone);
     r *= 1 - .28 * veg; g *= 1 - .10 * veg; b *= 1 - .45 * veg;
-    const mountain = ss(3.8, 9.5, h) * mountainZone;
-    const stoneNoise = .70 + .34 * fbm2(x * .16 + 31, z * .16 - 13) + .08 * Math.sin(x * .31 + z * .17);
-    const rockR = .39 * stoneNoise, rockG = .40 * stoneNoise, rockB = .405 * stoneNoise;
-    r = THREE.MathUtils.lerp(r, rockR, mountain);
-    g = THREE.MathUtils.lerp(g, rockG, mountain);
-    b = THREE.MathUtils.lerp(b, rockB, mountain);
+    // La montaña conserva la misma arena que la playa; no se mezcla con el material gris de roca.
+    // Los granitos y fragmentos minerales se generan en el shader de arena a escala mundial.
     if (h < 0) { const k = .78 + .22 * Math.exp(h * .5); r *= k; g *= k; b *= k * 1.02; }
     col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
   }
@@ -652,12 +651,14 @@ function create(scene, renderer, opts = {}) {
         float middle=sandNoise(sp*.72+vec2(8.1,21.4));
         float grain=sandNoise(sp*5.4+vec2(31.2,7.8));
         float speck=sandNoise(sp*18.0+vec2(4.7,43.1));
-        float pebbleField=sandNoise(sp*7.6+vec2(41.3,19.7));
-        float pebbleEdge=smoothstep(.77,.91,pebbleField);
-        float fineGrain=sandNoise(sp*34.0+vec2(12.4,63.1));
-        float natural=.965+broad*.055+middle*.035+(grain-.5)*.045+(speck-.5)*.028+(fineGrain-.5)*.035;
-        // Microfragmentos minerales muy pequeños: dan grano sin crear manchas ni bandas repetidas.
-        natural-=pebbleEdge*.055;
+        float pebbleField=sandNoise(sp*11.5+vec2(41.3,19.7));
+        float pebbleEdge=smoothstep(.73,.90,pebbleField);
+        float fineGrain=sandNoise(sp*48.0+vec2(12.4,63.1));
+        float mineral=sandNoise(sp*23.0+vec2(-17.2,29.4));
+        float natural=.972+broad*.045+middle*.028+(grain-.5)*.05+(speck-.5)*.038+(fineGrain-.5)*.05;
+        // Granos y pequeñas piedritas minerales distribuidos en toda la isla, sin bandas.
+        natural-=pebbleEdge*.085;
+        natural+=(mineral-.5)*.035;
         diffuseColor.rgb*=natural;
         // La humedad depende de la distancia real a la costa, no de la altura del terreno.
         float shoreD=sp.y-sandShore(sp.x);
@@ -667,13 +668,14 @@ function create(scene, renderer, opts = {}) {
         // Espuma fragmentada que avanza y retrocede sobre la arena mojada.
         float tide=uTime*.48+sp.x*.045+sin(sp.x*.075)*.7;
         float foamNoise=sandNoise(sp*1.18+vec2(tide,-tide*.41));
-        float washCenter=1.45+1.05*sin(tide);
-        float foamEdge=shoreD-(washCenter+wetNoise*.65);
-        float foamBand=1.-smoothstep(.16,1.05,abs(foamEdge+(foamNoise-.5)*1.45));
-        float foamBreak=smoothstep(.39,.72,foamNoise);
-        float lace=sandNoise(sp*2.9+vec2(-tide*.8,sp.x*.018));
-        float foam=clamp(foamBand*foamBreak*smoothstep(.05,5.2,9.5-shoreD)*mix(.72,1.,lace),0.,.96);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.94,.91),foam*.92);
+        float washCenter=2.0+1.65*sin(tide);
+        float foamEdge=shoreD-(washCenter+wetNoise*.85);
+        float foamBand=1.-smoothstep(.10,1.25,abs(foamEdge+(foamNoise-.5)*1.8));
+        float foamBreak=smoothstep(.32,.68,foamNoise);
+        float lace=sandNoise(sp*3.5+vec2(-tide*.8,sp.x*.018));
+        float foamThreads=1.-smoothstep(.12,.72,sandNoise(sp*6.8+vec2(tide*.7,11.)));
+        float foam=clamp(foamBand*foamBreak*mix(.65,1.,lace)+foamBand*foamThreads*.32,0.,.98);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.97,.96),foam*.98);
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor=mix(roughnessFactor,.34,wet*.65);
