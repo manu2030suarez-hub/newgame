@@ -3509,7 +3509,7 @@ document.addEventListener('keydown', e => {
   if ((e.code === 'Enter' || e.code === 'NumpadEnter') && buildMode) placeBuildPiece();
   beginAudio();
   if (e.code === 'Space' && sitting) { sitting = false; return; }
-  if (e.code === 'Space' && loaded && !wildlife?.isMounted?.() && fallMode==='none' && onGround && sitBlend < .3 && (jumpState === 'ground' || jumpState === 'land')) { jumpState = 'prep'; jumpT = 0; }
+  if (e.code === 'Space' && loaded && !swimming && !wildlife?.isMounted?.() && fallMode==='none' && onGround && sitBlend < .3 && (jumpState === 'ground' || jumpState === 'land')) { jumpState = 'prep'; jumpT = 0; }
 });
 document.addEventListener('keyup', e => { keys[e.code]=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
 setBackpackVisible(false); // La mochila comienza cerrada al iniciar una partida.
@@ -3943,7 +3943,7 @@ function update(dt, time) {
     _look.x += Math.sin(cameraYawLag) * .10;
     camera.lookAt(_look);camera.rotation.z+=cameraWaveRoll*.72;
   }
-  if(swimming && player.position.y+1.62<-.02 && !firstPerson)camera.position.y=Math.min(camera.position.y,-.18);
+  if(swimming && player.position.y+1.62<-.02 && !firstPerson){camera.position.y=Math.min(camera.position.y,-.18);camera.lookAt(_look);camera.rotation.z+=cameraWaveRoll*.72;}
   updateResources(dt, time);
   updateCampfirePlacement();
   updateCampfire(dt, time);
@@ -3982,7 +3982,7 @@ function update(dt, time) {
   if(buildMode)updateBuildGhost();
   updateBuiltDoors(dt);
   beach.update(dt, time, player.position, camera, Math.min(1,stormWind/14));if(cave)cave.update(dt,time);
-  if(beach.consumeWaveImpact){const wave=beach.consumeWaveImpact();if(wave&&player.position.y<=-.95&&fallMode==='none'&&!wildlife?.isMounted?.()&&!(cave?.isInside?.(player.position.x,player.position.z))){
+  if(beach.consumeWaveImpact){const wave=beach.consumeWaveImpact();if(wave&&player.position.y<=-.95&&fallMode==='none'&&!swimming&&!wildlife?.isMounted?.()&&!(cave?.isInside?.(player.position.x,player.position.z))){
     const shoreDist=player.position.z-beach.shoreZ(player.position.x),deepWater=shoreDist<-12;
     const elevated=player.position.y-beach.heightAt(player.position.x,player.position.z)>.48;
     const force=wave.strength*(deepWater?1.22:1)*(elevated?1.18:1);
