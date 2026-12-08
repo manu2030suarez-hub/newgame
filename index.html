@@ -3722,10 +3722,10 @@ function update(dt, time) {
   // El nivel se mide desde los pies apoyados en el fondo. La natación empieza
   // recién cuando el agua alcanza el pecho; se conserva margen para evitar
   // alternar entre caminar y nadar con el oleaje.
-  const swimEntryDepth=1.42;
-  const swimExitDepth=1.16;
+  const swimEntryDepth=1.55;
+  const swimExitDepth=1.30;
   const shouldSwim=waterDepthNow>=swimEntryDepth&&!riding;
-  if(shouldSwim&&!swimming){swimming=true;player.position.y=waterSurfaceY-1.12;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
+  if(shouldSwim&&!swimming){swimming=true;player.position.y=waterSurfaceY-1.35;if(character)character.position.y=baseY;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre el pecho: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
   const draggingBody=!!wildlife?.isDraggingCarcass?.();
   const running = !draggingBody && (!!(keys.ShiftLeft || keys.ShiftRight) || touchRunActive) && survival.energy > 1;
@@ -3769,10 +3769,15 @@ function update(dt, time) {
       const canDive=seaFloor<=-2.65;
       if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
       else if(rising&&!diving)player.position.y+=1.8*dt;
-      else if(!diving&&!rising)player.position.y+=(surfaceNow-1.12-player.position.y)*Math.min(1,dt*2.2);
-      const bottomLimit=Math.max(surfaceNow-10.5,seaFloor+1.02);
-      const surfaceLimit=surfaceNow-1.02;
-      player.position.y=clamp(player.position.y,bottomLimit,surfaceLimit);
+      else if(!diving&&!rising)player.position.y+=(surfaceNow-1.35-player.position.y)*Math.min(1,dt*2.2);
+      // En agua poco profunda los límites deben seguir siendo válidos:
+      // el punto de referencia son los pies, que quedan apenas sobre el fondo,
+      // mientras el agua alcanza el pecho. Evita invertir min/max y expulsar
+      // al personaje por encima de la superficie.
+      const bottomLimit=Math.max(surfaceNow-10.5,seaFloor+.12);
+      const surfaceLimit=surfaceNow-1.30;
+      player.position.y=clamp(player.position.y,bottomLimit,Math.max(bottomLimit,surfaceLimit));
+      if(character)character.position.y=baseY;
       if(diving&&!canDive)setStatus('Aquí el fondo está cerca. Avanza mar adentro hasta la zona profunda para bucear.');
       vy=0;onGround=true;jumpState='ground';jumpT=0;rockSlideX=rockSlideZ=0;
     }
