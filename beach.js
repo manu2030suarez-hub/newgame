@@ -207,15 +207,13 @@ void main(){
   vec3 baseWorld=(modelMatrix*vec4(position,1.)).xyz;
   vec2 p=baseWorld.xz;float depth=max(0.,-bwTerrH(p));
   float shoreFade=smoothstep(.05,3.8,depth);
-  vec2 d1=normalize(vec2(.15,1.)),d2=normalize(vec2(-.45,1.)),d3=normalize(vec2(.55,1.));
-  float k1=6.2831853/64.,k2=6.2831853/32.,k3=6.2831853/12.;
+  vec2 d1=normalize(vec2(.15,1.)),d2=normalize(vec2(-.45,1.));
+  float k1=6.2831853/64.,k2=6.2831853/32.;
   float ph1=k1*dot(d1,p)-sqrt(9.81*k1)*uTime;
   float ph2=k2*dot(d2,p)-sqrt(9.81*k2)*uTime;
-  float ph3=k3*dot(d3,p)-sqrt(9.81*k3)*uTime;
-  float h=(.40*sin(ph1)+.20*sin(ph2)+.055*sin(ph3))*shoreFade;
+  float h=(.40*sin(ph1)+.20*sin(ph2))*shoreFade;
   bwGerstner(displaced,p,vec2(.15,1.),64.,.40*shoreFade,.55);
   bwGerstner(displaced,p,vec2(-.45,1.),32.,.20*shoreFade,.48);
-  bwGerstner(displaced,p,vec2(.55,1.),12.,.055*shoreFade,.30);
   vec4 wp=modelMatrix*vec4(displaced,1.);vWorld=wp.xyz;vWaveHeight=h;
   vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
@@ -698,7 +696,7 @@ function create(scene, renderer, opts = {}) {
     scene.add(beachSand);
   }
 
-  const waterGeo = new THREE.PlaneGeometry(6000, 6000, 384, 384); waterGeo.rotateX(-Math.PI / 2);
+  const waterGeo = new THREE.PlaneGeometry(6000, 6000, 512, 512); waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uSunDir: { value: sunDir }, uSunCol: { value: new THREE.Vector3(1, .88, .70) },
@@ -1092,12 +1090,11 @@ function create(scene, renderer, opts = {}) {
   // Altura física compartida con el shader de olas Gerstner.
   function waveHeightAt(x,z,time=0) {
     const depth=Math.max(0,-terrainH(x,z)),fade=ss(.05,3.8,depth);
-    const d1=Math.hypot(.15,1),d2=Math.hypot(-.45,1),d3=Math.hypot(.55,1);
-    const k1=Math.PI*2/64,k2=Math.PI*2/32,k3=Math.PI*2/12;
+    const d1=Math.hypot(.15,1),d2=Math.hypot(-.45,1);
+    const k1=Math.PI*2/64,k2=Math.PI*2/32;
     const p1=k1*((.15/d1)*x+(1/d1)*z)-Math.sqrt(9.81*k1)*time;
     const p2=k2*((-.45/d2)*x+(1/d2)*z)-Math.sqrt(9.81*k2)*time;
-    const p3=k3*((.55/d3)*x+(.6/d3)*z)-Math.sqrt(9.81*k3)*time;
-    return fade*(.40*Math.sin(p1)+.20*Math.sin(p2)+.055*Math.sin(p3));
+    return fade*(.40*Math.sin(p1)+.20*Math.sin(p2));
   }
   const SWIM = -19.4; // Profundidad normal de entrada al agua.
   // En la costa del claro con pasto se permite avanzar bastante más mar adentro.
