@@ -599,10 +599,7 @@ function create(scene, renderer, opts = {}) {
         vec2 jungleP=vec2((vXZ.x-94.)/82.,(vXZ.y-137.)/25.);
         float jungleDist=length(jungleP);
         float jungleNoise=bwFbm(vXZ*.075+vec2(18.4,-7.2));
-        float jungleMask=1.-smoothstep(.88,1.16,jungleDist+(jungleNoise-.5)*.13);
-        vec3 jungleGrass=texture2D(uJungleGrassMap,vXZ*.19).rgb;
-        jungleGrass*=.88+.16*bwFbm(vXZ*.31+vec2(4.1,29.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,jungleGrass,jungleMask);
+        // La cobertura vegetal costera queda retirada temporalmente; solo permanecen las palmeras.
         float bwWsh=.06+.055*sin(uTime*.55+vXZ.x*.035)+.035*sin(uTime*.31+vXZ.x*.11+1.7);
         float bwN=bwFbm(vXZ*.8);
         float bwEdge=bwWsh+(bwN-.5)*.05;
