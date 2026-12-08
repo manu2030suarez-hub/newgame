@@ -1,4 +1,4 @@
 // Configuración pública de Supabase para Survival Playa.
-// Pegá aquí la URL del proyecto y la clave anon/public (NUNCA la service_role).
-export const SUPABASE_URL = 'https://TU-PROYECTO.supabase.co';
-export const SUPABASE_ANON_KEY = 'PEGAR_AQUI_LA_CLAVE_ANON_PUBLIC';
+// La publishable key es pública; nunca colocar aquí una service_role/secret key.
+export const SUPABASE_URL = 'https://pimcjlhbhkemymgytpsd.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_zUGEh0WxA6lJImxi6JOdtg_e8kmSk3i';
