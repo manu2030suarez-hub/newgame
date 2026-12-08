@@ -259,6 +259,7 @@ const RIDE={abd:.42,thigh:.95,calf:-1.15,foot:.25,drop:.80};
 function ridingInputMag(){return (keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight)?1:0;}
 let crouchBlend=0, sitSide=1;
 let swimming=false, underwater=false; // V50: natación y buceo
+let swimBlend=0, swimStartY=0, swimTransitionT=0; // transición gradual de caminar a nadar
 let oxygen=100, oxygenUiTimer=0, bubbleClock=0;
 const underwaterBubbles=[];
 const bubbleGeo=new THREE.SphereGeometry(.026,6,5);
@@ -478,8 +479,8 @@ async function initializeWorld(){
   animalSound: (species,pos,distance) => playAnimalCall(species,pos,distance)
 });
  worldInitialized=true;
- // Inicio sobre arena firme, junto a la orilla y cerca del naufragio.
- const spawnX=window.abandonedVillage?.spawn.x ?? 107,spawnZ=window.abandonedVillage?.spawn.z ?? 145;
+ // Inicio sobre arena firme, al lado de los restos del naufragio.
+ const spawnX=20,spawnZ=beach.shoreZ(20)+6.5;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.035,spawnZ);player.rotation.set(0,0,0);yaw=0;pitch=-.12;onGround=true;vy=0;fallMode='none';
  wildlife.populateIsland?.(6);
@@ -598,7 +599,7 @@ loader.load(MODEL_PATH, async gltf => {
 
 // ---------- Mini mapa: coordenadas del mundo real ----------
 const mapCanvas=$('islandMap'), mapCtx=mapCanvas.getContext('2d');
-const MAP={minX:-150,maxX:150,minZ:-260,maxZ:150};
+const MAP={minX:-150,maxX:150,minZ:-450,maxZ:150};
 const mapPlayerWorld=new THREE.Vector3();
 function mapXY(x,z){return {x:THREE.MathUtils.clamp((x-MAP.minX)/(MAP.maxX-MAP.minX),0,1)*mapCanvas.width,y:THREE.MathUtils.clamp((MAP.maxZ-z)/(MAP.maxZ-MAP.minZ),0,1)*mapCanvas.height};}
 function drawIslandMap(){
@@ -3725,7 +3726,7 @@ function update(dt, time) {
   const swimEntryDepth=1.55;
   const swimExitDepth=1.30;
   const shouldSwim=waterDepthNow>=swimEntryDepth&&!riding;
-  if(shouldSwim&&!swimming){swimming=true;player.position.y=waterSurfaceY-1.35;if(character)character.position.y=baseY;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre el pecho: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
+  if(shouldSwim&&!swimming){swimming=true;swimStartY=player.position.y;swimTransitionT=0;swimBlend=0;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua te llega al pecho. Te estás sumergiendo…');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
   const draggingBody=!!wildlife?.isDraggingCarcass?.();
   const running = !draggingBody && (!!(keys.ShiftLeft || keys.ShiftRight) || touchRunActive) && survival.energy > 1;
@@ -3767,9 +3768,15 @@ function update(dt, time) {
       setStatus('Llegaste a una zona donde puedes hacer pie. Volviste a caminar.');
     } else {
       const canDive=seaFloor<=-2.65;
-      if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
+      swimTransitionT=Math.min(1,swimTransitionT+dt/.85);
+      swimBlend=swimTransitionT*swimTransitionT*(3-2*swimTransitionT);
+      const swimTargetY=surfaceNow-1.35;
+      if(swimTransitionT<1){
+        // Baja suavemente desde la postura erguida hasta la posición de nado.
+        player.position.y=lerp(swimStartY,swimTargetY,swimBlend);
+      } else if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
       else if(rising&&!diving)player.position.y+=1.8*dt;
-      else if(!diving&&!rising)player.position.y+=(surfaceNow-1.35-player.position.y)*Math.min(1,dt*2.2);
+      else if(!diving&&!rising)player.position.y+=(swimTargetY-player.position.y)*Math.min(1,dt*2.2);
       // En agua poco profunda los límites deben seguir siendo válidos:
       // el punto de referencia son los pies, que quedan apenas sobre el fondo,
       // mientras el agua alcanza el pecho. Evita invertir min/max y expulsar
@@ -3866,12 +3873,13 @@ function update(dt, time) {
   character.updateMatrixWorld(true);
   applyPose(c, a, airTt, time);
   if(swimming){
-    const stroke=Math.sin(time*5.2),flutter=Math.sin(time*8.5);
-    if(B.uarmL)rw(B.uarmL,1.05+stroke*.30);if(B.uarmR)rw(B.uarmR,-1.05-stroke*.30);
-    if(B.farmL)rw(B.farmL,-.55+Math.max(0,stroke)*.25);if(B.farmR)rw(B.farmR,.55-Math.max(0,stroke)*.25);
-    if(B.thighL)rw(B.thighL,.22+flutter*.10);if(B.thighR)rw(B.thighR,-.22-flutter*.10);
-    if(B.calfL)rw(B.calfL,-.35-flutter*.12);if(B.calfR)rw(B.calfR,.35+flutter*.12);
-    if(B.spineHigh)rw(B.spineHigh,-.10);
+    const stroke=Math.sin(time*5.2),flutter=Math.sin(time*8.5),w=swimBlend;
+    // La pose de nado entra progresivamente, sin un salto brusco de articulaciones.
+    if(B.uarmL)rw(B.uarmL,(1.05+stroke*.30)*w);if(B.uarmR)rw(B.uarmR,(-1.05-stroke*.30)*w);
+    if(B.farmL)rw(B.farmL,(-.55+Math.max(0,stroke)*.25)*w);if(B.farmR)rw(B.farmR,(.55-Math.max(0,stroke)*.25)*w);
+    if(B.thighL)rw(B.thighL,(.22+flutter*.10)*w);if(B.thighR)rw(B.thighR,(-.22-flutter*.10)*w);
+    if(B.calfL)rw(B.calfL,(-.35-flutter*.12)*w);if(B.calfR)rw(B.calfR,(.35+flutter*.12)*w);
+    if(B.spineHigh)rw(B.spineHigh,-.10*w);
   }
   // Microanimación secundaria de locomoción: contrapeso del torso y la cabeza sobre el clip GLB.
   if(moving&&onGround&&jumpState==='ground'&&fallMode==='none'){
