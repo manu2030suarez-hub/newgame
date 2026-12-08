@@ -3811,7 +3811,7 @@ function update(dt, time) {
   const gy = buildGroundAt(player.position.x,player.position.z,beach.heightAt(player.position.x,player.position.z),player.position.y+.32);
   const support=beach.surfaceInfoAt?.(player.position.x,player.position.z,player.position.y+.45);
   if (onGround && !riding && !swimming) {
-    if(support?.type==='sand' && shoreDistanceNow>-2.8){player.position.y=gy;vy=0;onGround=true;jumpState='ground';}
+    if(support?.type==='sand' && shoreDistanceNow>-2.8 && (jumpState==='ground'||jumpState==='land')){player.position.y=gy;vy=0;onGround=true;jumpState='ground';}
     const stepDelta=gy-player.position.y;
     if(stepDelta>=0 && stepDelta<=1.05) player.position.y=gy;
     else if(stepDelta<0 && stepDelta>=-.42) player.position.y += stepDelta * Math.min(1, dt * 24);
