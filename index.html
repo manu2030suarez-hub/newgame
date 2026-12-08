@@ -638,7 +638,10 @@ function addFootprint(side){
   const shore=beach.shoreZ(x),d=z-shore;if(d<-.65||d>25)return;
   const surf=beach.surfaceInfoAt?.(x,z,player.position.y+.65);if(surf&&surf.type!=='sand')return;
   const wet=!!(rainActive||stormActive||waterExitTrail||(surf&&surf.wet));
-  const mesh=new THREE.Mesh(footprintGeo,footprintMat.clone());mesh.position.set(x,(surf?.height??beach.heightAt(x,z))+.022,z);mesh.rotation.y=yaw+(side<0?-.05:.05);
+  const mesh=new THREE.Mesh(footprintGeo,footprintMat.clone());
+  // La malla fina de playa queda ligeramente por encima del terreno de colisión;
+  // elevar la huella evita que la capa de arena la tape al caminar sobre la costa.
+  mesh.position.set(x,(surf?.height??beach.heightAt(x,z))+.085,z);mesh.rotation.y=yaw+(side<0?-.05:.05);
   mesh.material.color.setHex(wet?0x554538:0xb6a184);mesh.material.opacity=wet?.68:.27;mesh.userData.life=0;mesh.userData.lifeMax=wet?42:11;mesh.userData.baseOpacity=mesh.material.opacity;scene.add(mesh);footprints.push(mesh);
   if(footprints.length>100){const old=footprints.shift();scene.remove(old);old.material.dispose();}
 }
