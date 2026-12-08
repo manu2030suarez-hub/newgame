@@ -610,6 +610,60 @@ function create(scene, renderer, opts = {}) {
   terrain.castShadow = false; // La malla extensa no proyecta sombras: mejora el rendimiento.
   scene.add(terrain);
 
+  // Franja de arena visible de playa: malla propia calculada sobre el relieve real.
+  // Se superpone unos centímetros al terreno para evitar que desaparezca por z-fighting
+  // o por la resolución de la malla general, sin alterar la altura usada por las colisiones.
+  {
+    const beachSegmentsX = 160, beachSegmentsD = 24;
+    const beachPositions = [], beachUvs = [], beachIndices = [];
+    for (let iz = 0; iz <= beachSegmentsD; iz++) {
+      const d = .35 + (32 - .35) * iz / beachSegmentsD;
+      for (let ix = 0; ix <= beachSegmentsX; ix++) {
+        const x = -150 + 300 * ix / beachSegmentsX;
+        const z = shoreZ(x) + d;
+        const y = terrainH(x, z) + .055;
+        beachPositions.push(x, y, z);
+        beachUvs.push(x / 7.5, d / 7.5);
+      }
+    }
+    for (let iz = 0; iz < beachSegmentsD; iz++) {
+      for (let ix = 0; ix < beachSegmentsX; ix++) {
+        const a = iz * (beachSegmentsX + 1) + ix;
+        const b = a + beachSegmentsX + 1;
+        beachIndices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const beachGeo = new THREE.BufferGeometry();
+    beachGeo.setAttribute('position', new THREE.Float32BufferAttribute(beachPositions, 3));
+    beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
+    beachGeo.setIndex(beachIndices);
+    beachGeo.computeVertexNormals();
+    const beachMap = sandMap.clone();
+    beachMap.repeat.set(34, 5);
+    beachMap.needsUpdate = true;
+    const beachNormal = sandNrm.clone();
+    beachNormal.repeat.set(42, 7);
+    beachNormal.needsUpdate = true;
+    const beachSand = new THREE.Mesh(
+      beachGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: beachMap,
+        normalMap: beachNormal,
+        normalScale: new THREE.Vector2(.42, .42),
+        roughness: .98,
+        metalness: 0,
+        side: THREE.DoubleSide
+      })
+    );
+    beachSand.name = 'visible-shore-sand';
+    beachSand.receiveShadow = false;
+    beachSand.castShadow = false;
+    beachSand.frustumCulled = false;
+    beachSand.renderOrder = 1;
+    scene.add(beachSand);
+  }
+
   const waterGeo = new THREE.PlaneGeometry(6000, 6000); waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
