@@ -821,7 +821,7 @@ function create(scene, renderer, opts = {}) {
   for (let v = 0; v < NV; v++) variants.push(buildPalm(101 + v * 17));
 
   const rnd = mulberry32(2024), placed = [];
-  const TOTAL = 44;
+  const TOTAL = 0; // Vegetación retirada: el usuario va a colocar sus propios modelos.
   for (let tries = 0; placed.length < TOTAL && tries < 4000; tries++) {
     const x = (rnd() - .5) * 280;
     const d = 4.5 + Math.pow(rnd(), 1.8) * 30;
@@ -1082,19 +1082,19 @@ function create(scene, renderer, opts = {}) {
       scatterJungleAsset(gltf, path.split('/').pop(), count, minHeight, maxHeight, seed, isTree);
     }, undefined, error => console.warn('No se pudo cargar vegetación selvática:', path, error));
   }
-  loadJungleAsset('./arboles/mangrove-tree-v1-lod1.glb', 7, 8.5, 12.5, 811, true);
-  loadJungleAsset('./arboles/strangler-fig-v1-lod1.glb', 7, 9.5, 14.5, 812, true);
-  loadJungleAsset('./arboles/umbrella-acacia-v1-lod0.glb', 5, 10, 14, 813, true);
-  loadJungleAsset('./arboles/tree-fern-v1-lod0.glb', 18, 2.2, 4.2, 821);
-  loadJungleAsset('./plantas/heliconia-clump-v1-lod0.glb', 42, .9, 1.8, 822);
-  loadJungleAsset('./plantas/hanging-vine-curtain-v1-lod0.glb', 12, 2.2, 4.8, 823);
-  loadJungleAsset('./plantas/harts-tongue-fern-v1-lod0.glb', 34, .55, 1.25, 824);
-  loadJungleAsset('./plantas/swamp-root-tangle-v1-lod0.glb', 28, .45, 1.1, 825);
-  loadJungleAsset('./plantas/common-reed-v1-lod0.glb', 34, .7, 1.5, 826);
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
+  // Vegetación automática desactivada: colocación manual desde el editor.
 
   // Capa densa de pasto tropical: miles de briznas instanciadas, con viento suave y variación natural.
   const jungleGrassRand = mulberry32(82631), jungleGrassData = [];
-  for (let tries = 0; jungleGrassData.length < 10800 && tries < 52000; tries++) {
+  for (let tries = 0; jungleGrassData.length < 0 && tries < 52000; tries++) {
     const x = 18 + jungleGrassRand() * 160;
     const z = 116 + jungleGrassRand() * 40;
     const mountainRadius = Math.hypot((x - 76) / 58, (z - 82) / 66);
