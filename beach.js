@@ -257,19 +257,30 @@ void main(){
     col*=.72+.28*clamp(uSunDir.y+.35,0.,1.);
   }
 
+  // Borde de costa irregular: ruido en varias escalas rompe la línea recta
+  // y evita las bandas sinusoidales repetidas en la espuma.
   float d0=p.y-bwShoreZ(p.x);
-  float q=max(-d0,0.);
-  float n=bwFbm(p*.9+vec2(uTime*.10,0.));
-  float edge=(1.-smoothstep(0.,.6,depth))*(.55+.45*n);
-  float s=q*.19-uTime*.9;
-  float surf=pow(max(0.,sin(s*6.28318)),5.)*(1.-smoothstep(4.,38.,q))*smoothstep(0.,6.,q);
-  surf*=smoothstep(.35,.75,bwFbm(p*.35+vec2(uTime*.05,0.)));
-  surf*=1.+bigSet*1.7;
-  float foam=clamp(edge+surf*.98,0.,1.);
-  col=mix(col,vec3(.92,.95,.97),foam*.9);
+  float shorelineNoise=(bwFbm(p*.19+vec2(3.7,-uTime*.018))-.5)*1.15
+                     +(bwNoise(p*1.15+vec2(uTime*.035,8.1))-.5)*.22;
+  float q=max(-(d0+shorelineNoise),0.);
+  float n=bwFbm(p*.72+vec2(uTime*.035,-uTime*.021));
+  float micro=bwFbm(p*2.1+vec2(13.2,-7.4));
+  float edge=(1.-smoothstep(.015,.52,depth))*(.30+.70*n);
+  float bandDist=abs(q-(.55+1.45*n));
+  float brokenBand=(1.-smoothstep(.10,.78,bandDist))*(1.-smoothstep(3.5,12.,q));
+  float lace=(bwFbm(p*1.35+vec2(uTime*.045,4.))-.42)*.55;
+  float surf=brokenBand*smoothstep(.18,.55,micro+lace);
+  surf*=1.-smoothstep(7.,24.,q);
+  surf*=1.+bigSet*.55;
+  float foam=clamp(edge+surf*.62,0.,.88);
+  col=mix(col,vec3(.88,.94,.94),foam*.72);
+  // Variación orgánica y muy sutil de luz bajo el agua, sin mosaicos visibles.
+  float waterGrain=bwFbm(p*.42+vec2(uTime*.025,5.));
+  col*=.97+.06*waterGrain;
 
-  float a=clamp(.30+depth*.50,0.,.97)*smoothstep(.004,.10,depth);
-  a=max(a,foam*.92*smoothstep(.004,.05,depth));
+  float shoreFade=smoothstep(.002,.16,depth);
+  float a=clamp(.34+depth*.46,0.,.96)*shoreFade;
+  a=max(a,foam*.78*smoothstep(.002,.055,depth));
   gl_FragColor=vec4(col,a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
