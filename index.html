@@ -3488,7 +3488,7 @@ function toggleSit() {
 }
 document.addEventListener('keydown', e => {
   keys[e.code] = true;
-  if(e.key === '<' || (e.code === 'Comma' && e.shiftKey) || e.code === 'IntlBackslash'){keys.Dive=true;e.preventDefault();}
+  if(e.key === '<' || (e.code === 'Comma' && e.shiftKey) || (e.code === 'IntlBackslash' && e.key === '<')){keys.Dive=true;e.preventDefault();}
 
   if (e.code === 'KeyH' && !e.repeat && activeTool !== 'torch') { toggleSit(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -3525,7 +3525,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' && sitting) { sitting = false; return; }
   if (e.code === 'Space' && loaded && !swimming && !wildlife?.isMounted?.() && fallMode==='none' && onGround && sitBlend < .3 && (jumpState === 'ground' || jumpState === 'land')) { jumpState = 'prep'; jumpT = 0; }
 });
-document.addEventListener('keyup', e => { keys[e.code]=false; if(e.key === '<' || e.code === 'Comma' || e.code === 'IntlBackslash')keys.Dive=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
+document.addEventListener('keyup', e => { keys[e.code]=false; if(e.key === '<' || e.code === 'Comma' || (e.code === 'IntlBackslash' && keys.Dive))keys.Dive=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
 setBackpackVisible(false); // La mochila comienza cerrada al iniciar una partida.
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
