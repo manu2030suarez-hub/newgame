@@ -638,24 +638,19 @@ function create(scene, renderer, opts = {}) {
     beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
     beachGeo.setIndex(beachIndices);
     beachGeo.computeVertexNormals();
-    const beachMap = sandMap.clone();
-    beachMap.repeat.set(34, 5);
-    beachMap.needsUpdate = true;
-    const beachNormal = sandNrm.clone();
-    beachNormal.repeat.set(42, 7);
-    beachNormal.needsUpdate = true;
-    const beachSand = new THREE.Mesh(
-      beachGeo,
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: beachMap,
-        normalMap: beachNormal,
-        normalScale: new THREE.Vector2(.42, .42),
-        roughness: .98,
-        metalness: 0,
-        side: THREE.DoubleSide
-      })
-    );
+    // Reutiliza la misma arena procedural detallada del terreno: grano fino,
+    // variación natural y mapa de normales a escala real, incluida la transición húmeda.
+    // Las UV mantienen la misma densidad de textura que el suelo original (700 m).
+    for (let i = 0; i < beachUvs.length; i += 2) {
+      beachUvs[i] = beachUvs[i] / 700 + .5;
+      beachUvs[i + 1] = beachUvs[i + 1] / 700;
+    }
+    beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
+    const beachSandMat = sandMat.clone();
+    beachSandMat.vertexColors = false;
+    beachSandMat.side = THREE.DoubleSide;
+    beachSandMat.normalScale = new THREE.Vector2(.7, .7);
+    const beachSand = new THREE.Mesh(beachGeo, beachSandMat);
     beachSand.name = 'visible-shore-sand';
     beachSand.receiveShadow = false;
     beachSand.castShadow = false;
