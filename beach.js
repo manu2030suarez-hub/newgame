@@ -98,6 +98,9 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
   return terrainH(x, z) + Math.max(0, crest + undulation) * outerMask * keepMount;
 }
 
+let activeTerrainEdits = [];
+function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
+
 function terrainH(x, z) {
   const d = z - shoreZ(x);
   let h;
@@ -129,7 +132,7 @@ function terrainH(x, z) {
   const spurA = Math.max(0, 1 - Math.hypot((x - 42) / 23, (z - 94) / 31));
   const spurB = Math.max(0, 1 - Math.hypot((x - 104) / 26, (z - 55) / 28));
   h += spurA * (7 + 5 * fbm2(x * .06, z * .06)) + spurB * (6 + 4 * fbm2(x * .055 + 8, z * .055));
-  return h;
+  return h + terrainEditDeltaAt(x,z);
 }
 
 const GLSL_NOISE = `
@@ -584,6 +587,7 @@ function createShipwreck(scene, opts = {}) {
 
 
 function create(scene, renderer, opts = {}) {
+  activeTerrainEdits = Array.isArray(opts.mapData?.terrainEdits) ? opts.mapData.terrainEdits : [];
   const sun = opts.sun || null, hemi = opts.hemi || null;
   const aniso = renderer.capabilities?.getMaxAnisotropy?.() || 4;
   const uTime = { value: 0 };
@@ -1312,6 +1316,23 @@ function create(scene, renderer, opts = {}) {
   }
 
   function consumeWaveImpact(){const v=waveImpactPending;waveImpactPending=null;return v;}
+  // Objetos GLB del mapa compartido: se cargan para todos los jugadores.
+  const sharedMapGroup = new THREE.Group(); sharedMapGroup.name = 'shared-map-objects'; scene.add(sharedMapGroup);
+  const sharedMapLoader = opts.gltfLoader || new GLTFLoader();
+  for (const item of (Array.isArray(opts.mapData?.objects) ? opts.mapData.objects : [])) {
+    if (!item || typeof item.url !== 'string') continue;
+    sharedMapLoader.load(item.url, gltf => {
+      const root = new THREE.Group(); root.name = 'shared-map-object-' + (item.id || 'item');
+      root.add(gltf.scene);
+      root.position.set(Number(item.x)||0, Number(item.y)||0, Number(item.z)||0);
+      root.rotation.set(Number(item.rx)||0, Number(item.ry)||0, Number(item.rz)||0);
+      root.scale.set(Math.max(.01,Number(item.sx)||1),Math.max(.01,Number(item.sy)||1),Math.max(.01,Number(item.sz)||1));
+      root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+      sharedMapGroup.add(root); root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(root), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+      colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
+    }, undefined, err => console.warn('No se pudo cargar objeto del mapa compartido:', item.url, err));
+  }
   const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
 }
