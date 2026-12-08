@@ -195,8 +195,8 @@ uniform float uTime;
 varying vec3 vWorld;
 varying float vWaveHeight;
 #include <fog_pars_vertex>
-\${GLSL_NOISE}
-\${GLSL_SHORE}
+${GLSL_NOISE}
+${GLSL_SHORE}
 void bwGerstner(inout vec3 p3,vec2 p,vec2 dir,float lam,float amp,float steep){
   vec2 dn=normalize(dir);float k=6.2831853/lam;float omega=sqrt(9.81*k);
   float phase=k*dot(dn,p)-omega*uTime;float qa=steep*amp;
