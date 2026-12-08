@@ -696,67 +696,9 @@ function create(scene, renderer, opts = {}) {
   terrain.castShadow = false; // La malla extensa no proyecta sombras: mejora el rendimiento.
   scene.add(terrain);
 
-  // Franja de arena visible de playa: malla propia calculada sobre el relieve real.
-  // Se superpone unos centímetros al terreno para evitar que desaparezca por z-fighting
-  // o por la resolución de la malla general, sin alterar la altura usada por las colisiones.
-  {
-    const beachSegmentsX = 240, beachSegmentsD = 56;
-    const beachPositions = [], beachUvs = [], beachIndices = [];
-    for (let iz = 0; iz <= beachSegmentsD; iz++) {
-      const d = .02 + (72 - .02) * iz / beachSegmentsD;
-      for (let ix = 0; ix <= beachSegmentsX; ix++) {
-        const x = -150 + 300 * ix / beachSegmentsX;
-        const z = shoreZ(x) + d;
-        const y = terrainH(x, z) + .035;
-        beachPositions.push(x, y, z);
-        // Coordenadas idénticas a PlaneGeometry(SIZE, SIZE): la textura
-        // coincide píxel a píxel con el terreno principal, sin desplazamiento
-        // relativo a la línea de costa.
-        beachUvs.push(x / 700 + .5, .5 - z / 700);
-      }
-    }
-    for (let iz = 0; iz < beachSegmentsD; iz++) {
-      for (let ix = 0; ix < beachSegmentsX; ix++) {
-        const a = iz * (beachSegmentsX + 1) + ix;
-        const b = a + beachSegmentsX + 1;
-        beachIndices.push(a, b, a + 1, a + 1, b, b + 1);
-      }
-    }
-    const beachGeo = new THREE.BufferGeometry();
-    beachGeo.setAttribute('position', new THREE.Float32BufferAttribute(beachPositions, 3));
-    beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
-    beachGeo.setIndex(beachIndices);
-    beachGeo.computeVertexNormals();
-    // La franja usa el mismo material, las mismas UV mundiales y los mismos
-    // colores por vértice que el terreno principal. Así no cambia ni el tono,
-    // ni la escala, ni la fase de la textura al pasar de la ladera a la playa.
-    const beachColors = [];
-    for (let iz = 0; iz <= beachSegmentsD; iz++) {
-      const d = .02 + (72 - .02) * iz / beachSegmentsD;
-      for (let ix = 0; ix <= beachSegmentsX; ix++) {
-        const x = -150 + 300 * ix / beachSegmentsX;
-        const z = shoreZ(x) + d;
-        const h = terrainH(x, z);
-        const mountainZone = 1 - ss(112, 142, Math.hypot(x - 76, z - 82));
-        const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - mountainZone);
-        let r = 1 - .28 * veg, g = 1 - .10 * veg, b = .97 * (1 - .45 * veg);
-        if (h < 0) { const k = .78 + .22 * Math.exp(h * .5); r *= k; g *= k; b *= k * 1.02; }
-        beachColors.push(r, g, b);
-      }
-    }
-    beachGeo.setAttribute('color', new THREE.Float32BufferAttribute(beachColors, 3));
-    // Usar la instancia original evita cualquier diferencia de mapas,
-    // repetición, shader, normales o parámetros entre playa y montaña.
-    // Solo se cambia la cara visible para cubrir la malla de la orilla.
-    const beachSand = new THREE.Mesh(beachGeo, sandMat);
-    beachSand.material.side = THREE.DoubleSide;
-    beachSand.name = 'visible-shore-sand';
-    beachSand.receiveShadow = false;
-    beachSand.castShadow = false;
-    beachSand.frustumCulled = false;
-    beachSand.renderOrder = 1;
-    scene.add(beachSand);
-  }
+  // No se crea una segunda capa de arena en la orilla.
+  // El terreno principal ya tiene la arena granulada; una malla superpuesta
+  // provocaba que la superficie lisa tapara visualmente esa textura.
 
   const waterGeo = new THREE.PlaneGeometry(6000, 6000, 512, 512); waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.ShaderMaterial({
