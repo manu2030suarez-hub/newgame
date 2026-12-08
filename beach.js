@@ -136,7 +136,7 @@ const GLSL_NOISE = `
 float bwHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float bwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(bwHash(i),bwHash(i+vec2(1.,0.)),f.x),mix(bwHash(i+vec2(0.,1.)),bwHash(i+vec2(1.,1.)),f.x),f.y);}
-float bwFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*bwNoise(p);p=p*2.03+17.1;a*=.5;}return s;}
+float bwFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*bwNoise(p);p=p*2.03+17.1;a*=.5;}return s;}
 `;
 const GLSL_SHORE = `
 float bwShoreZ(float x){return -35.+5.*sin(x*.022+1.3)+2.2*sin(x*.07+.4)+1.1*sin(x*.19);}
@@ -560,7 +560,7 @@ function create(scene, renderer, opts = {}) {
     } catch (e) { console.warn('Beach: no se pudo generar el entorno', e); }
   }
 
-  const SIZE = 700, SEG = 640;
+  const SIZE = 700, SEG = 320;
   const tgeo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); tgeo.rotateX(-Math.PI / 2);
   const pos = tgeo.attributes.position, col = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
@@ -584,35 +584,30 @@ function create(scene, renderer, opts = {}) {
   tgeo.computeVertexNormals();
   const sandMap = makeCanvasTexture(512, 512, sandAlbedo, { aniso }); sandMap.repeat.set(140, 140);
   const sandNrm = makeCanvasTexture(256, 256, sandNormal, { srgb: false, aniso }); sandNrm.repeat.set(350, 350);
-  const jungleGrassMap = makeCanvasTexture(512, 512, jungleGrassAlbedo, { aniso });
   const sandMat = new THREE.MeshStandardMaterial({ map: sandMap, normalMap: sandNrm, normalScale: new THREE.Vector2(.7, .7), roughness: .95, metalness: 0, vertexColors: true });
+  // Shader sencillo de arena húmeda: evita referencias a máscaras retiradas
+  // y mantiene visible la playa con una transición suave junto al mar.
   sandMat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime;
-    sh.uniforms.uJungleGrassMap = { value: jungleGrassMap };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=position.y;vXZ=position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying float vH;varying vec2 vXZ;uniform float uTime;uniform sampler2D uJungleGrassMap;\n${GLSL_NOISE}`)
+      .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;uniform float uTime;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        // Césped de selva: máscara orgánica y transición suave hacia la arena.
-        vec2 jungleP=vec2((vXZ.x-94.)/82.,(vXZ.y-137.)/25.);
-        float jungleDist=length(jungleP);
-        float jungleNoise=bwFbm(vXZ*.075+vec2(18.4,-7.2));
-        // La cobertura vegetal costera queda retirada temporalmente; solo permanecen las palmeras.
-        float bwWsh=.06+.055*sin(uTime*.55+vXZ.x*.035)+.035*sin(uTime*.31+vXZ.x*.11+1.7);
-        float bwN=bwFbm(vXZ*.8);
-        float bwEdge=bwWsh+(bwN-.5)*.05;
+        float bwWsh=.06+.035*sin(uTime*.45+vXZ.x*.035);
+        float bwN=fract(sin(dot(vXZ,vec2(12.9898,78.233)))*43758.5453);
+        float bwEdge=bwWsh+(bwN-.5)*.025;
         float bwFilm=1.-smoothstep(bwEdge-.025,bwEdge,vH);
         float bwWet=1.-smoothstep(bwEdge,bwEdge+.28,vH);
         float bwFoam=smoothstep(bwEdge-.10,bwEdge-.02,vH)*(1.-smoothstep(bwEdge-.02,bwEdge,vH));
-        diffuseColor.rgb*=mix(1.,.62,max(bwWet*.8,bwFilm)*(1.-jungleMask));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93),bwFoam*.55*(.5+bwN)*(1.-jungleMask));`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.18,max(bwWet*.6,bwFilm));roughnessFactor=mix(roughnessFactor,.96,jungleMask);');
+        diffuseColor.rgb*=mix(1.,.68,max(bwWet*.8,bwFilm));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93),bwFoam*.45);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,max(bwWet*.6,bwFilm));');
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
   terrain.receiveShadow = true;
-  terrain.castShadow = true;
+  terrain.castShadow = false; // La malla extensa no proyecta sombras: mejora el rendimiento.
   scene.add(terrain);
 
   const waterGeo = new THREE.PlaneGeometry(6000, 6000); waterGeo.rotateX(-Math.PI / 2);
@@ -628,62 +623,7 @@ function create(scene, renderer, opts = {}) {
   water.frustumCulled = false; water.renderOrder = 2;
   scene.add(water);
 
-  // Reflejos aproximados por rayos: cámara -> superficie -> objeto (palmeras y objetos altos).
-  // Los impactos se dibujan como manchas alargadas y tenues sobre la superficie del mar.
-  const reflectionRaycaster = new THREE.Raycaster();
-  const reflectionPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
-  const reflectionNormal = new THREE.Vector3(0,1,0);
-  const reflectionUp = new THREE.Vector3(0,1,0);
-  const reflectionNdc = new THREE.Vector2();
-  const reflectionPoint = new THREE.Vector3();
-  const reflectionDirection = new THREE.Vector3();
-  const reflectionHitObjects = [];
-  const reflectionGeo = new THREE.CircleGeometry(1, 16);
-  const reflectionPatches = [];
-  for(let i=0;i<9;i++){
-    const mat=new THREE.MeshBasicMaterial({color:0x426d56,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
-    const patch=new THREE.Mesh(reflectionGeo,mat);
-    patch.rotation.x=-Math.PI/2;patch.visible=false;patch.renderOrder=3;
-    scene.add(patch);reflectionPatches.push(patch);
-  }
-  let reflectionUpdateAt=-1;
-  function updateWaterObjectReflections(viewCamera, now){
-    if(!viewCamera || viewCamera.position.y<.25 || now-reflectionUpdateAt<.32)return;
-    reflectionUpdateAt=now;
-    const samples=[[-.68,-.22],[0,-.22],[.68,-.22],[-.68,-.55],[0,-.55],[.68,-.55],[-.68,-.84],[0,-.84],[.68,-.84]];
-    for(let i=0;i<reflectionPatches.length;i++){
-      const patch=reflectionPatches[i],sample=samples[i];
-      reflectionNdc.set(sample[0],sample[1]);
-      reflectionRaycaster.setFromCamera(reflectionNdc,viewCamera);
-      const incoming=reflectionRaycaster.ray.direction;
-      if(incoming.y>=-.015){patch.visible=false;continue;}
-      const denom=incoming.y;
-      const distance=-viewCamera.position.y/denom;
-      if(distance<=0||distance>150){patch.visible=false;continue;}
-      reflectionPoint.copy(viewCamera.position).addScaledVector(incoming,distance);
-      if(terrainH(reflectionPoint.x,reflectionPoint.z)>-.08){patch.visible=false;continue;}
-      reflectionDirection.copy(incoming).reflect(reflectionNormal).normalize();
-      reflectionRaycaster.set(reflectionPoint.clone().addScaledVector(reflectionUp,.035),reflectionDirection);
-      reflectionRaycaster.near=.02;reflectionRaycaster.far=85;
-      const hits=reflectionRaycaster.intersectObjects(scene.children,true);
-      const hit=hits.find(h=>{
-        const o=h.object;
-        return o!==water&&o!==terrain&&o!==dome&&o!==patch&&h.point.y>.45&&
-          (o.isInstancedMesh||/palm|frond|trunk/i.test(o.name||''));
-      });
-      if(!hit){patch.visible=false;continue;}
-      const material=Array.isArray(hit.object.material)?hit.object.material[0]:hit.object.material;
-      if(material?.color)patch.material.color.copy(material.color);
-      else patch.material.color.set(0x527b4c);
-      const dist=hit.distance;
-      const scale=THREE.MathUtils.clamp(1.35-dist*.012,.42,1.15);
-      patch.position.set(reflectionPoint.x,.035,reflectionPoint.z);
-      patch.rotation.set(-Math.PI/2,Math.atan2(reflectionDirection.x,reflectionDirection.z),0);
-      patch.scale.set(scale*.34,scale*1.25,1);
-      patch.material.opacity=THREE.MathUtils.clamp(.24-dist*.0017,.08,.22);
-      patch.visible=true;
-    }
-  }
+  // Los reflejos por raycasting se desactivan: intersectar toda la escena causaba tirones.
 
   const trunkTex = makeCanvasTexture(128, 512, barkTex, { aniso });
   const frondTexture = makeCanvasTexture(256, 512, frondTex, { aniso, repeat: false });
@@ -1217,7 +1157,6 @@ function create(scene, renderer, opts = {}) {
     }
     updateFoam(safeDt);
     if (camera?.position) dome.position.copy(camera.position);
-    updateWaterObjectReflections(camera,safeTime);
     if (sun) {
       sun.position.set(pp.x + sunDir.x * 60, pp.y + sunDir.y * 60, pp.z + sunDir.z * 60);
       sun.target.position.set(pp.x, pp.y, pp.z); sun.target.updateMatrixWorld();
