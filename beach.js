@@ -335,8 +335,8 @@ function sandAlbedo(g, w, h) {
   }
   g.putImageData(img,0,0);
   // Granos y pequeños fragmentos distribuidos de forma no periódica.
-  for(let i=0;i<12500;i++){
-    const x=rnd()*w,y=rnd()*h,r=.25+rnd()*1.15;
+  for(let i=0;i<26000;i++){
+    const x=rnd()*w,y=rnd()*h,r=.3+rnd()*1.55;
     const dark=rnd()<.58;
     g.fillStyle=dark?`rgba(112,91,62,${.07+rnd()*.15})`:`rgba(255,245,218,${.08+rnd()*.18})`;
     g.beginPath();g.ellipse(x,y,r*1.4,r,rnd()*Math.PI,0,Math.PI*2);g.fill();
@@ -613,7 +613,7 @@ function create(scene, renderer, opts = {}) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = terrainH(x, z), d = z - shoreZ(x);
     pos.setY(i, h);
-    const t = .92 + .16 * fbm2(x * .03 + 50, z * .03);
+    const t = 1.0; // Evita que la arena cambie de tono por parches de color del terreno.
     let r = t, g = t, b = t * .97;
     const mountainZone = 1 - ss(112, 142, Math.hypot(x - 76, z - 82));
     const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - mountainZone);
@@ -649,16 +649,16 @@ function create(scene, renderer, opts = {}) {
         vec2 sp=vSandWorld.xz;
         float broad=sandNoise(sp*.075+vec2(13.7,4.2));
         float middle=sandNoise(sp*.72+vec2(8.1,21.4));
-        float grain=sandNoise(sp*5.4+vec2(31.2,7.8));
-        float speck=sandNoise(sp*18.0+vec2(4.7,43.1));
-        float pebbleField=sandNoise(sp*11.5+vec2(41.3,19.7));
-        float pebbleEdge=smoothstep(.73,.90,pebbleField);
-        float fineGrain=sandNoise(sp*48.0+vec2(12.4,63.1));
-        float mineral=sandNoise(sp*23.0+vec2(-17.2,29.4));
-        float natural=.972+broad*.045+middle*.028+(grain-.5)*.05+(speck-.5)*.038+(fineGrain-.5)*.05;
-        // Granos y pequeñas piedritas minerales distribuidos en toda la isla, sin bandas.
-        natural-=pebbleEdge*.085;
-        natural+=(mineral-.5)*.035;
+        float grain=sandNoise(sp*7.2+vec2(31.2,7.8));
+        float speck=sandNoise(sp*25.0+vec2(4.7,43.1));
+        float pebbleField=sandNoise(sp*15.5+vec2(41.3,19.7));
+        float pebbleEdge=smoothstep(.66,.88,pebbleField);
+        float fineGrain=sandNoise(sp*72.0+vec2(12.4,63.1));
+        float mineral=sandNoise(sp*34.0+vec2(-17.2,29.4));
+        float natural=.955+broad*.035+middle*.035+(grain-.5)*.105+(speck-.5)*.085+(fineGrain-.5)*.105;
+        // Granos visibles y pequeñas piedritas claras/oscuras, con la misma densidad en playa y ladera.
+        natural-=pebbleEdge*.14;
+        natural+=(mineral-.5)*.075;
         diffuseColor.rgb*=natural;
         // La humedad depende de la distancia real a la costa, no de la altura del terreno.
         float shoreD=sp.y-sandShore(sp.x);
@@ -682,7 +682,7 @@ function create(scene, renderer, opts = {}) {
         roughnessFactor=mix(roughnessFactor,.82,foam);`);
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
-  terrain.receiveShadow = true;
+  terrain.receiveShadow = false; // Evita que las sombras oscurezcan la montaña y parezca otra arena.
   terrain.castShadow = false; // La malla extensa no proyecta sombras: mejora el rendimiento.
   scene.add(terrain);
 
