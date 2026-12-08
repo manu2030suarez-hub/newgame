@@ -712,7 +712,7 @@ function create(scene, renderer, opts = {}) {
         // Coordenadas idénticas a PlaneGeometry(SIZE, SIZE): la textura
         // coincide píxel a píxel con el terreno principal, sin desplazamiento
         // relativo a la línea de costa.
-        beachUvs.push(x / 700 + .5, z / 700 + .5);
+        beachUvs.push(x / 700 + .5, .5 - z / 700);
       }
     }
     for (let iz = 0; iz < beachSegmentsD; iz++) {
@@ -745,11 +745,11 @@ function create(scene, renderer, opts = {}) {
       }
     }
     beachGeo.setAttribute('color', new THREE.Float32BufferAttribute(beachColors, 3));
-    const beachSandMat = sandMat.clone();
-    beachSandMat.vertexColors = true;
-    beachSandMat.side = THREE.DoubleSide;
-    beachSandMat.normalScale = new THREE.Vector2(.7, .7);
-    const beachSand = new THREE.Mesh(beachGeo, beachSandMat);
+    // Usar la instancia original evita cualquier diferencia de mapas,
+    // repetición, shader, normales o parámetros entre playa y montaña.
+    // Solo se cambia la cara visible para cubrir la malla de la orilla.
+    const beachSand = new THREE.Mesh(beachGeo, sandMat);
+    beachSand.material.side = THREE.DoubleSide;
     beachSand.name = 'visible-shore-sand';
     beachSand.receiveShadow = false;
     beachSand.castShadow = false;
