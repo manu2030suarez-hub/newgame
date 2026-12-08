@@ -709,7 +709,10 @@ function create(scene, renderer, opts = {}) {
         const z = shoreZ(x) + d;
         const y = terrainH(x, z) + .035;
         beachPositions.push(x, y, z);
-        beachUvs.push(x / 700 + .5, d / 700);
+        // Coordenadas idénticas a PlaneGeometry(SIZE, SIZE): la textura
+        // coincide píxel a píxel con el terreno principal, sin desplazamiento
+        // relativo a la línea de costa.
+        beachUvs.push(x / 700 + .5, z / 700 + .5);
       }
     }
     for (let iz = 0; iz < beachSegmentsD; iz++) {
@@ -724,13 +727,26 @@ function create(scene, renderer, opts = {}) {
     beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
     beachGeo.setIndex(beachIndices);
     beachGeo.computeVertexNormals();
-    // Reutiliza la misma arena procedural detallada del terreno: grano fino,
-    // variación natural y mapa de normales a escala real, incluida la transición húmeda.
-    // Las UV usan exactamente la escala del terreno principal: la arena fina,
-    // los granos y las piedritas mantienen el mismo tamaño junto al mar.
-    beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
+    // La franja usa el mismo material, las mismas UV mundiales y los mismos
+    // colores por vértice que el terreno principal. Así no cambia ni el tono,
+    // ni la escala, ni la fase de la textura al pasar de la ladera a la playa.
+    const beachColors = [];
+    for (let iz = 0; iz <= beachSegmentsD; iz++) {
+      const d = .02 + (72 - .02) * iz / beachSegmentsD;
+      for (let ix = 0; ix <= beachSegmentsX; ix++) {
+        const x = -150 + 300 * ix / beachSegmentsX;
+        const z = shoreZ(x) + d;
+        const h = terrainH(x, z);
+        const mountainZone = 1 - ss(112, 142, Math.hypot(x - 76, z - 82));
+        const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - mountainZone);
+        let r = 1 - .28 * veg, g = 1 - .10 * veg, b = .97 * (1 - .45 * veg);
+        if (h < 0) { const k = .78 + .22 * Math.exp(h * .5); r *= k; g *= k; b *= k * 1.02; }
+        beachColors.push(r, g, b);
+      }
+    }
+    beachGeo.setAttribute('color', new THREE.Float32BufferAttribute(beachColors, 3));
     const beachSandMat = sandMat.clone();
-    beachSandMat.vertexColors = false;
+    beachSandMat.vertexColors = true;
     beachSandMat.side = THREE.DoubleSide;
     beachSandMat.normalScale = new THREE.Vector2(.7, .7);
     const beachSand = new THREE.Mesh(beachGeo, beachSandMat);
