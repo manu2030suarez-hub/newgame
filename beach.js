@@ -1010,13 +1010,16 @@ function create(scene, renderer, opts = {}) {
     const spots = isTree ? forestTreeSpots : forestPlantSpots;
     while (placed < count && tries < count * 70) {
       tries++;
-      const x = 22 + rand() * 146;
-      const shoreOffset = 9 + rand() * 43;
-      const z = shoreZ(x) + shoreOffset;
-      // Solo costa baja y arena: descartar laderas, montaña y zonas de terreno empinado.
-      if (Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1)) > 1.25) continue;
-      if (Math.hypot(x - 94, z - (shoreZ(94) + 5.5)) < 12) continue;
-      if (Math.hypot(x - 102, z - (shoreZ(102) + 7.5)) < 5.5) continue;
+      // La selva vive detrás de la montaña de arena, en la meseta interior.
+      // No se coloca vegetación sobre la duna ni sobre sus laderas.
+      const x = 20 + rand() * 154;
+      const z = 116 + rand() * 40;
+      const mountainRadius = Math.hypot((x - 76) / 58, (z - 82) / 66);
+      if (mountainRadius < .78) continue;
+      const slope = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1));
+      if (slope > (isTree ? 1.55 : 1.85)) continue;
+      // Claro de entrada para que el jugador aparezca en el bosque sin quedar dentro de un modelo.
+      if (Math.hypot(x - 94, z - 145) < (isTree ? 10.5 : 5.8)) continue;
       if (spots.some(p => Math.hypot(p.x - x, p.z - z) < spacing)) continue;
       if (!isTree && forestTreeSpots.some(p => Math.hypot(p.x - x, p.z - z) < 1.8)) continue;
       const plant = source.clone(true);
@@ -1067,8 +1070,50 @@ function create(scene, renderer, opts = {}) {
     jungleGroup.add(plantGroup);
     console.info(`Selva: ${fileName} colocadas ${placed}/${count} plantas.`);
   }
-  // Vegetación adicional de costa desactivada temporalmente: quedan las palmeras.
-  // Se puede reintroducir más adelante en zonas interiores seleccionadas.
+  // Selva tropical real detrás de la montaña de arena. Los GLB conservan sus materiales y texturas.
+  // Carga asíncrona: no bloquea el inicio del juego.
+  function loadJungleAsset(path, count, minHeight, maxHeight, seed, isTree = false) {
+    const url = new URL(path, import.meta.url).href;
+    jungleAssetLoader.load(url, gltf => {
+      scatterJungleAsset(gltf, path.split('/').pop(), count, minHeight, maxHeight, seed, isTree);
+    }, undefined, error => console.warn('No se pudo cargar vegetación selvática:', path, error));
+  }
+  loadJungleAsset('./arboles/mangrove-tree-v1-lod1.glb', 5, 8.5, 12.5, 811, true);
+  loadJungleAsset('./arboles/strangler-fig-v1-lod1.glb', 5, 9.5, 14.5, 812, true);
+  loadJungleAsset('./arboles/umbrella-acacia-v1-lod0.glb', 3, 10, 14, 813, true);
+  loadJungleAsset('./arboles/tree-fern-v1-lod0.glb', 9, 2.2, 4.2, 821);
+  loadJungleAsset('./plantas/heliconia-clump-v1-lod0.glb', 18, .9, 1.8, 822);
+  loadJungleAsset('./plantas/hanging-vine-curtain-v1-lod0.glb', 7, 2.2, 4.8, 823);
+  loadJungleAsset('./plantas/harts-tongue-fern-v1-lod0.glb', 12, .55, 1.25, 824);
+  loadJungleAsset('./plantas/swamp-root-tangle-v1-lod0.glb', 12, .45, 1.1, 825);
+  loadJungleAsset('./plantas/common-reed-v1-lod0.glb', 16, .7, 1.5, 826);
+
+  // Capa densa de pasto tropical: miles de briznas instanciadas, con viento suave y variación natural.
+  const jungleGrassRand = mulberry32(82631), jungleGrassData = [];
+  for (let tries = 0; jungleGrassData.length < 4200 && tries < 26000; tries++) {
+    const x = 18 + jungleGrassRand() * 160;
+    const z = 116 + jungleGrassRand() * 40;
+    const mountainRadius = Math.hypot((x - 76) / 58, (z - 82) / 66);
+    if (mountainRadius < .78) continue;
+    const slope = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1));
+    if (slope > 2.0 || Math.hypot(x - 94, z - 145) < 5.2) continue;
+    if (jungleGrassRand() > .78 + .22 * fbm2(x * .11, z * .11)) continue;
+    jungleGrassData.push({ x, z, scale: .72 + jungleGrassRand() * 1.18, yaw: jungleGrassRand() * Math.PI * 2 });
+  }
+  const jungleGrass = new THREE.InstancedMesh(gg, grassMat, jungleGrassData.length);
+  jungleGrassData.forEach((p, i) => {
+    const up = terrainNormalAt(p.x, p.z);
+    jungleQuat.setFromUnitVectors(terrainUp, up);
+    jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, p.yaw));
+    junglePos.set(p.x, terrainH(p.x, p.z) - .025, p.z);
+    jungleScale.set(p.scale, p.scale, p.scale);
+    jungleMatrix.compose(junglePos, jungleQuat, jungleScale);
+    jungleGrass.setMatrixAt(i, jungleMatrix);
+  });
+  jungleGrass.frustumCulled = false;
+  jungleGrass.castShadow = false;
+  jungleGrass.receiveShadow = true;
+  jungleGroup.add(jungleGrass);
 
 
   let audio = null, muted = false;
