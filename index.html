@@ -46,7 +46,7 @@ button:hover{background:#294252}
 #fishAlert{position:absolute;left:50%;top:19%;transform:translate(-50%,-10px) scale(.96);display:none;padding:15px 24px;border:2px solid #ffd166;border-radius:16px;background:linear-gradient(135deg,#173d36f2,#10242cf2);color:#fff;font-size:clamp(17px,2.4vw,25px);font-weight:900;letter-spacing:.04em;text-align:center;text-shadow:0 2px 5px #000;box-shadow:0 12px 36px #0009;z-index:20;pointer-events:none}
 #fishAlert.show{display:block;animation:fishAlertPop .22s ease-out}
 #oxygenHud{position:fixed;left:50%;top:112px;transform:translateX(-50%);width:min(220px,58vw);padding:7px 10px;border:1px solid #9eeaff66;border-radius:10px;background:#03283dbb;color:#e7fbff;display:none;z-index:9;pointer-events:none;font:700 10px system-ui;letter-spacing:.12em;text-shadow:0 1px 3px #001}#oxygenHud.active{display:block}#oxygenHud .oxygenTrack{height:6px;margin-top:5px;border-radius:8px;background:#ffffff35;overflow:hidden}#oxygenFill{height:100%;width:100%;background:linear-gradient(90deg,#49d7e8,#b9f6ff);transition:width .15s linear}#oxygenHud.low #oxygenFill{background:#ff986b}
-#underwaterFX{position:fixed;inset:0;z-index:8;display:none;pointer-events:none;background:radial-gradient(ellipse at 50% 12%,rgba(120,218,232,.10),rgba(3,48,75,.32) 48%,rgba(0,20,42,.62));box-shadow:inset 0 0 100px rgba(0,18,40,.35)}#underwaterFX.active{display:block}#touchDive,#touchSurface{display:none}.swimming-controls #touchDive,.swimming-controls #touchSurface{display:block}#underwaterLabel{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:7px 12px;border:1px solid #9ce8f477;border-radius:20px;background:#062b43aa;color:#d8f7ff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 4px #001}
+#underwaterFX{display:none!important;pointer-events:none}#underwaterFX.active{display:none!important}#touchDive,#touchSurface{display:none}.swimming-controls #touchDive,.swimming-controls #touchSurface{display:block}#underwaterLabel{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:7px 12px;border:1px solid #9ce8f477;border-radius:20px;background:#062b43aa;color:#d8f7ff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 4px #001}
 @keyframes fishAlertPop{from{opacity:0;transform:translate(-50%,-20px) scale(.88)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 #craftPanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,92vw);padding:18px;border:1px solid #ffffff45;border-radius:15px;background:#101820ed;backdrop-filter:blur(14px);display:none;pointer-events:auto;box-shadow:0 18px 60px #0009}
 #craftPanel h3{margin:0 0 5px;font-size:17px}#craftPanel .hint{color:#bdcbd3;font-size:12px;margin-bottom:12px}#craftPanel button{width:100%;display:flex;justify-content:space-between;align-items:center;margin:7px 0;text-align:left}#craftPanel button small{color:#c5d2d9;font-weight:400}#craftClose{margin-top:10px;background:#263b48}
@@ -3418,7 +3418,7 @@ function updateRain(dt,time){
 }
 
 // ---------- UI / entrada ----------
-function clampPitch() { pitch = firstPerson ? clamp(pitch, -1.4, 1.4) : clamp(pitch, -.85, .45); }
+function clampPitch() { pitch = clamp(pitch, -1.52, 1.52); }
 function toggleCamera() {
   firstPerson = !firstPerson;
   clampPitch();
@@ -4008,7 +4008,7 @@ function update(dt, time) {
     camPivotY += (player.position.y + 1.35 - .6 * sitBlend - camPivotY) * (1 - Math.exp(-7 * dt));
     _look.set(player.position.x, camPivotY, player.position.z);
     const cx = _look.x + Math.sin(yaw) * cp * camDist, cz = _look.z + Math.cos(yaw) * cp * camDist;
-    const minY = Math.max(beach.heightAt(cx, cz), 0) + .35;   // la cámara no se mete bajo la arena ni el agua
+    const seabedY = beach.heightAt(cx, cz); const minY = swimming ? seabedY + .18 : Math.max(seabedY, 0) + .35; // bajo el agua, la cámara respeta el fondo pero puede mirar hacia la superficie
     camera.position.set(cx+sideX+Math.sin(time*29)*cameraWaveShake*.025, Math.max(minY, _look.y - sp * camDist) + bob * .55 + breathe - cameraLanding+Math.sin(time*24)*cameraWaveShake*.018, cz+sideZ);
     _look.x += Math.sin(cameraYawLag) * .10;
     camera.lookAt(_look);camera.rotation.z+=cameraWaveRoll*.72;
@@ -4084,7 +4084,7 @@ function updateDayNight(time){
   moon.position.copy(player.position).addScaledVector(dir,-82);moon.visible=night>.04;moonGlow.position.copy(moon.position);moonGlow.intensity=.16*night;stars.position.copy(player.position);stars.material.opacity=clamp((night-.12)/.65,0,.88);
   const domeU=beach.dome?.material?.uniforms;if(domeU){domeU.uSunDir.value.set(dir.x,dir.y,dir.z);domeU.uSunCol.value.set(sunCol.r,sunCol.g,sunCol.b);domeU.uZenith.value.set(.008,.018,.065).lerp(new THREE.Vector3(.06,.24,.62),day);domeU.uHorizon.value.set(.025,.04,.105).lerp(new THREE.Vector3(.52,.74,.90),day);}
   const waterU=beach?.water?.material?.uniforms;if(waterU?.uSunDir)waterU.uSunDir.value.set(dir.x,dir.y,dir.z);if(waterU?.uSunCol)waterU.uSunCol.value.set(sunCol.r,sunCol.g,sunCol.b);
-  if(underwater){scene.fog.color.set(0x07394b);scene.fog.density=.052;renderer.toneMappingExposure=.58;}else{scene.fog.color.set(0x111b31).lerp(new THREE.Color(0x9eb9cc),day);scene.fog.density=.0062-.002*day+(stormActive?.0045:rainActive?.0014:0);renderer.toneMappingExposure=(.62+.38*day)*(stormActive?.72:rainActive?.88:1)+(lightningFlash*.16);}
+  if(underwater){const depth=clamp(-(player.position.y+1.62),0,18),d=smooth(depth/18);const shallow=new THREE.Color(0x4b9b91),deep=new THREE.Color(0x123b55);scene.fog.color.copy(shallow).lerp(deep,d);scene.fog.near=lerp(16,2.5,d);scene.fog.far=lerp(78,19,d);renderer.toneMappingExposure=(.62+.38*day)*(stormActive?.72:rainActive?.88:1)+(lightningFlash*.16);}else{scene.fog.color.set(0x111b31).lerp(new THREE.Color(0x9eb9cc),day);scene.fog.near=graphicsQuality==='high'?85:48;scene.fog.far=graphicsQuality==='high'?205:135;renderer.toneMappingExposure=(.62+.38*day)*(stormActive?.72:rainActive?.88:1)+(lightningFlash*.16);}
   const hour=(6+time/cycle*24)%24;let label;if(hour>=5&&hour<7)label='Amanecer';else if(hour>=7&&hour<17)label='Día';else if(hour>=17&&hour<19)label='Atardecer';else label='Noche';
   const hh=Math.floor(hour),mm=Math.floor((hour%1)*60);$('dayClock').textContent=`${night>.5?'🌙':'☀️'} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')} · ${label} ${$('dayClock').dataset.weather||''}`;
 }
