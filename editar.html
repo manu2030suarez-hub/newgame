@@ -29,7 +29,9 @@ input[type=range]{width:100%;accent-color:#91c69a}.sliderline{display:grid;grid-
 @media(max-width:1050px){main{grid-template-columns:250px 1fr;height:auto;min-height:calc(100vh - 62px)}.right{grid-column:1/-1;min-height:350px}#viewport{height:55vh}}
 @media(max-width:680px){main{display:flex;flex-direction:column}.left{max-height:320px}.center{min-height:520px}.right{min-height:380px}#viewport{height:420px}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"}}
+$('unlockMapTab').addEventListener('click',async()=>{const btn=$('unlockMapTab');const token=$('githubToken').value.trim();if(!token){$('githubStatus').textContent='Pegá tu token de GitHub para verificar tu cuenta.';return;}btn.disabled=true;$('githubStatus').textContent='Verificando cuenta administradora…';try{const r=await fetch('https://api.github.com/user',{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});if(!r.ok)throw new Error('GitHub rechazó el token ('+r.status+').');const u=await r.json();if(u.login!=='manu2030suarez-hub')throw new Error('La cuenta '+u.login+' no tiene permisos de administrador.');$('mapEditorLink').style.display='block';$('githubStatus').textContent='Administrador verificado: '+u.login+'. Ya podés abrir el editor de mapa.';}catch(e){$('mapEditorLink').style.display='none';$('githubStatus').textContent=e.message;}finally{btn.disabled=false;}});
+</script>
 </head>
 <body>
 <header><strong>SURVIVAL PLAYA <span style="color:var(--gold)">/ EDITOR 3D</span></strong><a href="./">← Volver al juego</a></header>
@@ -40,7 +42,7 @@ input[type=range]{width:100%;accent-color:#91c69a}.sliderline{display:grid;grid-
   <p class="hint">Las ediciones se guardan localmente mientras trabajás. Para publicarlas en el repositorio y compartirlas entre dispositivos, usá un token de acceso de GitHub con permiso de Contents: Read and write. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--green)">Crear token de acceso</a>.</p>
   <label for="githubToken">Token de acceso (se mantiene solo en esta pestaña)</label>
   <input id="githubToken" type="password" autocomplete="off" placeholder="github_pat_…">
-  <button id="saveGitHub" class="primary" style="width:100%;margin-top:8px">Publicar animaciones y poses en GitHub</button>
+  <button id="saveGitHub" class="primary" style="width:100%;margin-top:8px">Publicar animaciones y poses en GitHub</button><button id="unlockMapTab" style="width:100%;margin-top:7px">Verificar administrador para abrir «Editar mapa»</button><a id="mapEditorLink" href="./map-editor.html" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);text-decoration:none;text-align:center;font-weight:850">🗺 EDITAR MAPA 3D · SOLO ADMINISTRADOR</a>
   <div class="hint" id="githubStatus">Aún no conectado a GitHub.</div>
  </div>
  <div class="tabs"><button class="tab active" id="tabAnim">Edición de animaciones</button><button class="tab" id="tabHands">Edición de poses</button></div>
