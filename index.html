@@ -3719,9 +3719,11 @@ function update(dt, time) {
   const groundWaterY=beach.heightAt(player.position.x,player.position.z);
   const waterSurfaceY=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
   const waterDepthNow=waterSurfaceY-groundWaterY;
-  // Se entra al nado cuando el agua llega al pecho; se sale al poder apoyar los pies.
-  const swimEntryDepth=1.08;
-  const swimExitDepth=.78;
+  // El nivel se mide desde los pies apoyados en el fondo. La natación empieza
+  // recién cuando el agua alcanza el pecho; se conserva margen para evitar
+  // alternar entre caminar y nadar con el oleaje.
+  const swimEntryDepth=1.42;
+  const swimExitDepth=1.16;
   const shouldSwim=waterDepthNow>=swimEntryDepth&&!riding;
   if(shouldSwim&&!swimming){swimming=true;player.position.y=waterSurfaceY-1.12;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
@@ -3756,8 +3758,8 @@ function update(dt, time) {
     const seaFloor=beach.heightAt(player.position.x,player.position.z);
     const surfaceNow=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
     const depthNow=surfaceNow-seaFloor;
-    // La decisión de salir se toma después de mover al jugador: al retroceder
-    // hacia la arena vuelve a caminar en cuanto el agua baja de la cintura.
+    // La decisión de salir se toma después de mover al jugador: vuelve a caminar
+    // cuando el agua ya queda por debajo del pecho y puede apoyar los pies.
     if(depthNow<swimExitDepth||riding){
       swimming=false;
       player.position.y=seaFloor;
@@ -3942,7 +3944,7 @@ function update(dt, time) {
   // 6) Pies al piso
   if(riding){const tgt=baseY-Math.max(0,hipRestH-.14)*mountedPose;character.position.y+=(tgt-character.position.y)*(1-Math.exp(-10*dt));}
   else if(sitBlend>.01){const tgt=baseY-Math.max(0,hipRestH-SIT.hip)*sitBlend;character.position.y+=(tgt-character.position.y)*(1-Math.exp(-14*dt));}
-  else groundFeet(dt);
+  else if(!swimming) groundFeet(dt);
 
   // 7) Cámara
   character.updateMatrixWorld(true);
