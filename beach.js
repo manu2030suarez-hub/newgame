@@ -163,12 +163,22 @@ vec3 bwSky(vec3 d){
   vec3 col=mix(uHorizon,uZenith,pow(y,.42));
   float s=max(dot(d,uSunDir),0.);
   col+=uSunCol*(pow(s,6.)*.10+pow(s,60.)*.22+pow(s,2500.)*2.5+pow(s,30000.)*30.);
-  if(d.y>.015){
-    vec2 uv=d.xz/(d.y+.14)*1.3+vec2(uTime*.012,uTime*.004);
-    float c=smoothstep(.52,.78,bwFbm(uv))*smoothstep(.015,.22,d.y);
-    float lit=clamp(.5+(bwFbm(uv*1.7+3.)-.4)*1.5,0.,1.);
-    vec3 cc=mix(vec3(.60,.65,.73),vec3(1.05),lit);
-    col=mix(col,cc,c*.88);
+  if(d.y>.012){
+    // Nubes cúmulo con volumen: masas grandes, bordes rotos y detalle interno.
+    vec2 uv=d.xz/(d.y+.20)*1.12+vec2(uTime*.009,uTime*.003);
+    float broad=bwFbm(uv*.62+vec2(4.1,8.7));
+    float billow=bwFbm(uv*1.28+vec2(-2.4,5.3));
+    float detail=bwFbm(uv*3.1+vec2(9.2,-3.8));
+    float shape=broad*.58+billow*.29+detail*.13;
+    float horizonFade=smoothstep(.012,.16,d.y);
+    float cloud=smoothstep(.535,.715,shape)*horizonFade;
+    float inner=clamp((billow-.38)*2.1+(detail-.48)*.45,0.,1.);
+    float sunLight=clamp(dot(normalize(vec3(d.x,.55,d.z)),uSunDir)*.5+.58,0.,1.);
+    float underside=.70+.18*inner;
+    float topLight=.88+.20*sunLight+.10*inner;
+    vec3 cloudCol=mix(vec3(.48,.56,.67),vec3(1.0,.99,.96),clamp(underside*.48+topLight*.52,0.,1.));
+    cloudCol=mix(vec3(.57,.64,.74),cloudCol,smoothstep(.02,.22,d.y));
+    col=mix(col,cloudCol,cloud*.94);
   }
   return col;
 }
@@ -699,7 +709,7 @@ function create(scene, renderer, opts = {}) {
         const z = shoreZ(x) + d;
         const y = terrainH(x, z) + .035;
         beachPositions.push(x, y, z);
-        beachUvs.push(x / 7.5, d / 7.5);
+        beachUvs.push(x / 700 + .5, d / 700);
       }
     }
     for (let iz = 0; iz < beachSegmentsD; iz++) {
@@ -716,11 +726,8 @@ function create(scene, renderer, opts = {}) {
     beachGeo.computeVertexNormals();
     // Reutiliza la misma arena procedural detallada del terreno: grano fino,
     // variación natural y mapa de normales a escala real, incluida la transición húmeda.
-    // Las UV mantienen la misma densidad de textura que el suelo original (700 m).
-    for (let i = 0; i < beachUvs.length; i += 2) {
-      beachUvs[i] = beachUvs[i] / 700 + .5;
-      beachUvs[i + 1] = beachUvs[i + 1] / 700;
-    }
+    // Las UV usan exactamente la escala del terreno principal: la arena fina,
+    // los granos y las piedritas mantienen el mismo tamaño junto al mar.
     beachGeo.setAttribute('uv', new THREE.Float32BufferAttribute(beachUvs, 2));
     const beachSandMat = sandMat.clone();
     beachSandMat.vertexColors = false;
