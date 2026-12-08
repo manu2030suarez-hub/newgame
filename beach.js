@@ -674,7 +674,7 @@ function create(scene, renderer, opts = {}) {
         float shoreD=sp.y-sandShore(sp.x);
         float wetNoise=(sandNoise(sp*.31+vec2(uTime*.012,17.))-.5)*1.35;
         float wet=1.-smoothstep(.35+wetNoise,9.5+wetNoise,shoreD);
-        diffuseColor.rgb*=mix(1.,.77,wet*.82);
+        diffuseColor.rgb*=mix(1.,.90,wet*.55); // La arena mojada conserva el mismo grano y no se convierte en una franja lisa.
         // Espuma fragmentada que avanza y retrocede sobre la arena mojada.
         float tide=uTime*.48+sp.x*.045+sin(sp.x*.075)*.7;
         float foamNoise=sandNoise(sp*1.18+vec2(tide,-tide*.41));
@@ -688,7 +688,7 @@ function create(scene, renderer, opts = {}) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.94,.97,.96),foam*.98);
       `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.34,wet*.65);
+        roughnessFactor=mix(roughnessFactor,.90,wet*.65); // Mantiene rugosidad granular también junto al agua.
         roughnessFactor=mix(roughnessFactor,.82,foam);`);
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
