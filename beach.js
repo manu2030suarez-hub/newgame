@@ -219,6 +219,13 @@ void main(){
   vec3 col=mix(body,refl,fr);
   vec3 Hh=normalize(V+uSunDir);
   col+=uSunCol*pow(max(dot(N,Hh),0.),700.)*2.5;
+  // Desde debajo de la superficie, el agua deja de reflejar el cielo y adquiere un tono profundo con luz filtrada.
+  if(cameraPosition.y<-.02){
+    float caustic=pow(max(0.,sin(p.x*.34+p.y*.27+uTime*1.7)*sin(p.y*.41-p.x*.19-uTime*1.25)),5.);
+    vec3 underwaterCol=mix(vec3(.004,.055,.085),vec3(.018,.22,.27),clamp(depth/18.,0.,1.));
+    col=mix(underwaterCol,vec3(.24,.62,.61),caustic*.22);
+    col*=.72+.28*clamp(uSunDir.y+.35,0.,1.);
+  }
 
   float d0=p.y-bwShoreZ(p.x);
   float q=max(-d0,0.);
@@ -587,7 +594,7 @@ function create(scene, renderer, opts = {}) {
       uTime: { value: 0 }, uSunDir: { value: sunDir }, uSunCol: { value: new THREE.Vector3(1, .88, .70) },
       uZenith: { value: new THREE.Vector3(.06, .24, .62) }, uHorizon: { value: new THREE.Vector3(.52, .74, .90) }
     }]),
-    vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false, fog: true
+    vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide
   });
   waterMat.uniforms.uTime = uTime;
   const water = new THREE.Mesh(waterGeo, waterMat);
