@@ -38,14 +38,14 @@ export function createSharkSystem(THREERef, scene, beach, options = {}) {
     root.position.set(x,-.72,z);
     return {id,root,body,tail,jaw,phase,x,z,heading:Math.PI,attackCooldown:3+id*1.7,attackBlend:0,patrol:0};
   }
-  const positions=[[-112,24],[-42,34],[34,27],[112,38]];
+  const positions=[[-112,48],[-42,55],[34,45],[112,60]];
   positions.forEach((p,i)=>sharks.push(makeShark(i,p[0],beach.shoreZ(p[0])-p[1],i*1.8)));
   let globalAttackCooldown=0;
   function update(dt,time,player) {
     if(!player) return;
     globalAttackCooldown=Math.max(0,globalAttackCooldown-dt);
     const shoreDist=player.z-beach.shoreZ(player.x);
-    const swimming=shoreDist < -2.1 && player.y < .9;
+    const swimming=shoreDist < -32 && player.y < -.95 && beach.heightAt(player.x,player.z) <= -2.65;
     for(const s of sharks){
       s.attackCooldown=Math.max(0,s.attackCooldown-dt);
       const dx=player.x-s.root.position.x,dz=player.z-s.root.position.z;
@@ -53,8 +53,8 @@ export function createSharkSystem(THREERef, scene, beach, options = {}) {
       // Los tiburones patrullan mar adentro y no persiguen a quien apenas entra al agua.
       // Solo investigan al jugador cuando ya está lejos de la costa; mantienen distancia
       // y no se quedan pegados al cuerpo.
-      const hunting=swimming && shoreDist<-18 && dist<17;
-      let tx=s.x+Math.sin(time*.13+s.phase)*17, tz=beach.shoreZ(s.x)-25+Math.cos(time*.17+s.phase)*9;
+      const hunting=swimming && shoreDist<-32 && dist<22;
+      let tx=s.x+Math.sin(time*.13+s.phase)*17, tz=beach.shoreZ(s.x)-43+Math.cos(time*.17+s.phase)*13;
       let speed=.95;
       if(hunting){
         const away=Math.atan2(s.root.position.x-player.x,s.root.position.z-player.z);
@@ -78,7 +78,7 @@ export function createSharkSystem(THREERef, scene, beach, options = {}) {
       s.body.position.z=bite*.72;
       s.jaw.rotation.x=bite*.52;
       s.root.visible=s.root.position.z<beach.shoreZ(s.root.position.x)-.7;
-      if(hunting && dist<3.0 && shoreDist<-24 && s.attackCooldown<=0 && globalAttackCooldown<=0){
+      if(hunting && dist<3.0 && shoreDist<-42 && s.attackCooldown<=0 && globalAttackCooldown<=0){
         s.attackCooldown=18;globalAttackCooldown=12;s.attackBlend=.32;
         s.root.position.x+=(s.root.position.x-player.x)*.9/(dist||1);s.root.position.z+=(s.root.position.z-player.z)*.9/(dist||1);
         options.damagePlayer?.(17,'¡Un tiburón te mordió! ¡Nada hacia la orilla para escapar!');
