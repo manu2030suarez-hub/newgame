@@ -3724,7 +3724,7 @@ function update(dt, time) {
   // El nivel del mar se compara con la altura del terreno bajo los pies.
   // La natación solo empieza cuando el agua cubre casi toda la altura del personaje (cuello).
   const groundWaterY=beach.heightAt(player.position.x,player.position.z);
-  const waterSurfaceY=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
+  const waterSurfaceY=beach.waveHeightAt(player.position.x,player.position.z,time);
   const waterDepthNow=waterSurfaceY-groundWaterY;
   // El nivel se mide desde los pies apoyados en el fondo. La natación empieza
   // recién cuando el agua alcanza el pecho; se conserva margen para evitar
