@@ -1006,7 +1006,7 @@ function create(scene, renderer, opts = {}) {
     const plantGroup = new THREE.Group();
     plantGroup.name = fileName.replace('.glb', '-scatter');
     let placed = 0, tries = 0;
-    const spacing = isTree ? 6.4 : 1.25;
+    const spacing = isTree ? 5.6 : .82;
     const spots = isTree ? forestTreeSpots : forestPlantSpots;
     while (placed < count && tries < count * 70) {
       tries++;
@@ -1019,7 +1019,7 @@ function create(scene, renderer, opts = {}) {
       const slope = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1));
       if (slope > (isTree ? 1.55 : 1.85)) continue;
       // Claro de entrada para que el jugador aparezca en el bosque sin quedar dentro de un modelo.
-      if (Math.hypot(x - 94, z - 145) < (isTree ? 10.5 : 5.8)) continue;
+      if (Math.hypot(x - 94, z - 145) < (isTree ? 9.2 : 3.4)) continue;
       if (spots.some(p => Math.hypot(p.x - x, p.z - z) < spacing)) continue;
       if (!isTree && forestTreeSpots.some(p => Math.hypot(p.x - x, p.z - z) < 1.8)) continue;
       const plant = source.clone(true);
@@ -1078,26 +1078,26 @@ function create(scene, renderer, opts = {}) {
       scatterJungleAsset(gltf, path.split('/').pop(), count, minHeight, maxHeight, seed, isTree);
     }, undefined, error => console.warn('No se pudo cargar vegetación selvática:', path, error));
   }
-  loadJungleAsset('./arboles/mangrove-tree-v1-lod1.glb', 5, 8.5, 12.5, 811, true);
-  loadJungleAsset('./arboles/strangler-fig-v1-lod1.glb', 5, 9.5, 14.5, 812, true);
-  loadJungleAsset('./arboles/umbrella-acacia-v1-lod0.glb', 3, 10, 14, 813, true);
-  loadJungleAsset('./arboles/tree-fern-v1-lod0.glb', 9, 2.2, 4.2, 821);
-  loadJungleAsset('./plantas/heliconia-clump-v1-lod0.glb', 18, .9, 1.8, 822);
-  loadJungleAsset('./plantas/hanging-vine-curtain-v1-lod0.glb', 7, 2.2, 4.8, 823);
-  loadJungleAsset('./plantas/harts-tongue-fern-v1-lod0.glb', 12, .55, 1.25, 824);
-  loadJungleAsset('./plantas/swamp-root-tangle-v1-lod0.glb', 12, .45, 1.1, 825);
-  loadJungleAsset('./plantas/common-reed-v1-lod0.glb', 16, .7, 1.5, 826);
+  loadJungleAsset('./arboles/mangrove-tree-v1-lod1.glb', 7, 8.5, 12.5, 811, true);
+  loadJungleAsset('./arboles/strangler-fig-v1-lod1.glb', 7, 9.5, 14.5, 812, true);
+  loadJungleAsset('./arboles/umbrella-acacia-v1-lod0.glb', 5, 10, 14, 813, true);
+  loadJungleAsset('./arboles/tree-fern-v1-lod0.glb', 18, 2.2, 4.2, 821);
+  loadJungleAsset('./plantas/heliconia-clump-v1-lod0.glb', 42, .9, 1.8, 822);
+  loadJungleAsset('./plantas/hanging-vine-curtain-v1-lod0.glb', 12, 2.2, 4.8, 823);
+  loadJungleAsset('./plantas/harts-tongue-fern-v1-lod0.glb', 34, .55, 1.25, 824);
+  loadJungleAsset('./plantas/swamp-root-tangle-v1-lod0.glb', 28, .45, 1.1, 825);
+  loadJungleAsset('./plantas/common-reed-v1-lod0.glb', 34, .7, 1.5, 826);
 
   // Capa densa de pasto tropical: miles de briznas instanciadas, con viento suave y variación natural.
   const jungleGrassRand = mulberry32(82631), jungleGrassData = [];
-  for (let tries = 0; jungleGrassData.length < 4200 && tries < 26000; tries++) {
+  for (let tries = 0; jungleGrassData.length < 10800 && tries < 52000; tries++) {
     const x = 18 + jungleGrassRand() * 160;
     const z = 116 + jungleGrassRand() * 40;
     const mountainRadius = Math.hypot((x - 76) / 58, (z - 82) / 66);
     if (mountainRadius < .78) continue;
     const slope = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1));
     if (slope > 2.0 || Math.hypot(x - 94, z - 145) < 5.2) continue;
-    if (jungleGrassRand() > .78 + .22 * fbm2(x * .11, z * .11)) continue;
+    if (jungleGrassRand() > .94 + .06 * fbm2(x * .11, z * .11)) continue;
     jungleGrassData.push({ x, z, scale: .72 + jungleGrassRand() * 1.18, yaw: jungleGrassRand() * Math.PI * 2 });
   }
   const jungleGrass = new THREE.InstancedMesh(gg, grassMat, jungleGrassData.length);
