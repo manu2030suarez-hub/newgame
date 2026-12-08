@@ -3719,11 +3719,11 @@ function update(dt, time) {
   const groundWaterY=beach.heightAt(player.position.x,player.position.z);
   const waterSurfaceY=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
   const waterDepthNow=waterSurfaceY-groundWaterY;
-  const swimEntryDepth=HEIGHT*.84;
-  const swimExitDepth=.48;
+  // Se entra al nado cuando el agua llega al pecho; se sale al poder apoyar los pies.
+  const swimEntryDepth=1.08;
+  const swimExitDepth=.78;
   const shouldSwim=waterDepthNow>=swimEntryDepth&&!riding;
-  if(shouldSwim&&!swimming){swimming=true;player.position.y=-1.15;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
-  if(swimming && (waterDepthNow<swimExitDepth||riding)){swimming=false;player.position.y=groundWaterY;vy=0;onGround=true;jumpState='ground';setStatus('El agua está baja. Volviste a caminar.');}
+  if(shouldSwim&&!swimming){swimming=true;player.position.y=waterSurfaceY-1.12;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
   const draggingBody=!!wildlife?.isDraggingCarcass?.();
   const running = !draggingBody && (!!(keys.ShiftLeft || keys.ShiftRight) || touchRunActive) && survival.energy > 1;
@@ -3754,14 +3754,26 @@ function update(dt, time) {
   if(swimming){
     const diving=keys.Dive, rising=keys.KeyY;
     const seaFloor=beach.heightAt(player.position.x,player.position.z);
-    const canDive=seaFloor<=-2.65;
-    if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
-    else if(rising&&!diving)player.position.y+=1.8*dt;
-    else if(!diving&&!rising)player.position.y+=(-1.15-player.position.y)*Math.min(1,dt*1.5);
-    const bottomLimit=Math.max(-10.5,seaFloor+1.02);
-    player.position.y=clamp(player.position.y,bottomLimit,-1.05);
-    if(diving&&!canDive)setStatus('Aquí el fondo está cerca. Avanza mar adentro hasta la zona profunda para bucear.');
-    vy=0;onGround=true;jumpState='ground';jumpT=0;rockSlideX=rockSlideZ=0;
+    const surfaceNow=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
+    const depthNow=surfaceNow-seaFloor;
+    // La decisión de salir se toma después de mover al jugador: al retroceder
+    // hacia la arena vuelve a caminar en cuanto el agua baja de la cintura.
+    if(depthNow<swimExitDepth||riding){
+      swimming=false;
+      player.position.y=seaFloor;
+      vy=0;onGround=true;jumpState='ground';jumpT=0;
+      setStatus('Llegaste a una zona donde puedes hacer pie. Volviste a caminar.');
+    } else {
+      const canDive=seaFloor<=-2.65;
+      if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
+      else if(rising&&!diving)player.position.y+=1.8*dt;
+      else if(!diving&&!rising)player.position.y+=(surfaceNow-1.12-player.position.y)*Math.min(1,dt*2.2);
+      const bottomLimit=Math.max(surfaceNow-10.5,seaFloor+1.02);
+      const surfaceLimit=surfaceNow-1.02;
+      player.position.y=clamp(player.position.y,bottomLimit,surfaceLimit);
+      if(diving&&!canDive)setStatus('Aquí el fondo está cerca. Avanza mar adentro hasta la zona profunda para bucear.');
+      vy=0;onGround=true;jumpState='ground';jumpT=0;rockSlideX=rockSlideZ=0;
+    }
   }
   const gy = buildGroundAt(player.position.x,player.position.z,beach.heightAt(player.position.x,player.position.z),player.position.y+.32);
   const support=beach.surfaceInfoAt?.(player.position.x,player.position.z,player.position.y+.45);
