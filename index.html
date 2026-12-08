@@ -3763,7 +3763,7 @@ function update(dt, time) {
   if(swimming){
     const diving=keys.Dive, rising=keys.KeyY;
     const seaFloor=beach.heightAt(player.position.x,player.position.z);
-    const surfaceNow=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
+    const surfaceNow=beach.waveHeightAt(player.position.x,player.position.z,time);
     const depthNow=surfaceNow-seaFloor;
     // La decisión de salir se toma después de mover al jugador: vuelve a caminar
     // cuando el agua ya queda por debajo del pecho y puede apoyar los pies.
