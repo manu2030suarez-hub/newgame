@@ -140,7 +140,22 @@ float bwFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*bwNoise(p);p=p*2.0
 `;
 const GLSL_SHORE = `
 float bwShoreZ(float x){return -35.+5.*sin(x*.022+1.3)+2.2*sin(x*.07+.4)+1.1*sin(x*.19);}
-float bwTerrH(vec2 p){float d=p.y-bwShoreZ(p.x);return d<0.? -6.*(1.-exp(d*.012)) : 1.2*(1.-exp(-d*.035));}
+float bwTerrH(vec2 p){
+ float d=p.y-bwShoreZ(p.x);
+ if(d<0.){
+   float h=-10.*(1.-exp(d*.012));
+   if(d < -12.){
+     float a=pow((p.x+72.)/13.,2.)+pow((p.y-(bwShoreZ(-72.)-62.))/18.,2.);
+     float b=pow((p.x-18.)/17.,2.)+pow((p.y-(bwShoreZ(18.)-82.))/23.,2.);
+     float c=pow((p.x-88.)/12.,2.)+pow((p.y-(bwShoreZ(88.)-54.))/16.,2.);
+     float e=pow((p.x-126.)/20.,2.)+pow((p.y-(bwShoreZ(126.)-104.))/25.,2.);
+     float t=pow((p.x+118.)/25.,2.)+pow((p.y-(bwShoreZ(-118.)-112.))/12.,2.);
+     h-=3.6*exp(-a)+4.2*exp(-b)+3.1*exp(-c)+4.6*exp(-e)+2.4*exp(-t);
+   }
+   return h;
+ }
+ return 1.2*(1.-exp(-d*.035));
+}
 `;
 const GLSL_SKY = `
 vec3 bwSky(vec3 d){
@@ -224,9 +239,13 @@ void main(){
   vec3 R=reflect(-V,N);R.y=abs(R.y);
   vec3 refl=bwSky(R);
 
-  vec3 shallow=vec3(.02,.33,.35);
-  vec3 deep=vec3(.002,.04,.09);
-  vec3 body=mix(shallow,deep,pow(smoothstep(0.,7.,depth),.7))*(.55+.9*uSunDir.y);
+  vec3 shallow=vec3(.035,.48,.55);
+  vec3 deep=vec3(.008,.105,.34);
+  vec3 abyss=vec3(.003,.035,.16);
+  float depthMix=pow(smoothstep(.15,9.,depth),.72);
+  vec3 body=mix(shallow,deep,depthMix);
+  body=mix(body,abyss,smoothstep(16.,27.,depth)*.58);
+  body*=.72+.48*max(uSunDir.y,0.);
   vec3 col=mix(body,refl,fr);
   vec3 Hh=normalize(V+uSunDir);
   col+=uSunCol*pow(max(dot(N,Hh),0.),700.)*2.5;
@@ -771,7 +790,7 @@ function create(scene, renderer, opts = {}) {
         transformed.x+=sin(uTime*1.8+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*.07*uv.y*uv.y;`);
   };
   const grassList = [], grnd = mulberry32(555);
-  for (let tries = 0; grassList.length < 3000 && tries < 18000; tries++) {
+  for (let tries = 0; false && grassList.length < 3000 && tries < 18000; tries++) {
     const x = (grnd() - .5) * 300, d = 4 + grnd() * 54, z = shoreZ(x) + d;
     const mountainClear = ss(104, 132, Math.hypot(x - 76, z - 82));
     const p = ss(5, 54, d) * (.48 + .52 * fbm2(x * .05, z * .05)) * mountainClear;
@@ -779,7 +798,7 @@ function create(scene, renderer, opts = {}) {
     grassList.push({ x, z, s: .7 + grnd() * .7, r: grnd() * Math.PI });
   }
   // Refuerzo de cobertura verde en el claro costero y el borde del bosque.
-  for (let tries = 0; grassList.length < 4650 && tries < 14000; tries++) {
+  for (let tries = 0; false && grassList.length < 4650 && tries < 14000; tries++) {
     const x = 22 + grnd() * 146, d = 7 + grnd() * 45, z = shoreZ(x) + d;
     const mountainClear = ss(104, 132, Math.hypot(x - 76, z - 82));
     const density = (.58 + .42 * fbm2(x * .075, z * .075)) * mountainClear;
@@ -884,6 +903,7 @@ function create(scene, renderer, opts = {}) {
     jungleMatrix.compose(junglePos, jungleQuat, jungleScale); fallenLogs.setMatrixAt(k, jungleMatrix);
   }
   fallenLogs.castShadow = true; fallenLogs.receiveShadow = true; fallenLogs.frustumCulled = false;
+  fallenLogs.count = 0; // Retirar troncos y restos vegetales de la franja costera; se conservan las palmeras.
   jungleGroup.add(fallenLogs);
 
 
@@ -963,50 +983,9 @@ function create(scene, renderer, opts = {}) {
     jungleGroup.add(plantGroup);
     console.info(`Selva: ${fileName} colocadas ${placed}/${count} plantas.`);
   }
-  jungleAssetLoader.load(new URL('./sunburst-fern-standard.glb', import.meta.url).href,
-    gltf => scatterJungleAsset(gltf, 'sunburst-fern-standard.glb', 78, 1.15, 2.35, 8812),
-    undefined,
-    error => console.error('No se pudo cargar sunburst-fern-standard.glb', error));
-  jungleAssetLoader.load(new URL('./glowcap-cluster-standard.glb', import.meta.url).href,
-    gltf => scatterJungleAsset(gltf, 'glowcap-cluster-standard.glb', 42, .65, 1.35, 19371),
-    undefined,
-    error => console.error('No se pudo cargar glowcap-cluster-standard.glb', error));
-  // Vegetación GLB del usuario: árboles altos, helechos, arbustos y plantas tropicales.
-  const forestAssets = [
-    // Árboles grandes: más ejemplares para que el bosque se vea poblado desde lejos.
-    ['arboles/bald-cypress-v1-lod0.glb', 18, 8.0, 12.5, 4201],
-    ['arboles/mangrove-tree-v1-lod1.glb', 20, 6.5, 10.0, 4202],
-    ['arboles/umbrella-acacia-v1-lod0.glb', 14, 7.5, 11.5, 4203],
-    ['arboles/strangler-fig-v1-lod1.glb', 14, 7.0, 10.5, 4204],
-    ['arboles/italian-cypress-young-v1-lod0.glb', 10, 6.0, 9.0, 4207],
-    ['arboles/grey-alder-v1-lod1.glb', 12, 6.0, 9.5, 4208],
-    ['arboles/aspen-v1-lod0.glb', 8, 7.0, 10.0, 4209],
-    ['arboles/tree-fern-v1-lod0.glb', 28, 2.0, 3.6, 4205],
-    ['arboles/apple-tree-v1-lod0.glb', 8, 6.0, 9.0, 4210],
-    ['arboles/european-beech-v1-lod0.glb', 9, 7.0, 10.5, 4211],
-    ['arboles/lombardy-poplar-v1-lod0.glb', 9, 8.0, 12.0, 4212],
-    ['arboles/plane-tree-v1-lod0.glb', 8, 7.5, 11.0, 4213],
-    ['arboles/rowan-v1-lod0.glb', 8, 5.5, 8.5, 4214],
-    ['arboles/silver-birch-v1-lod1.glb', 8, 6.5, 9.5, 4215],
-    ['arboles/scots-pine-v1-lod1.glb', 8, 7.0, 10.0, 4216],
-    // Helechos, plantas tropicales, arbustos y raíces repartidos entre los árboles.
-    ['plantas/heliconia-clump-v1-lod0.glb', 30, 1.0, 2.1, 5201],
-    ['plantas/harts-tongue-fern-v1-lod0.glb', 24, .9, 1.8, 5202],
-    ['plantas/hazel-shrub-v1-lod0.glb', 24, 1.0, 2.0, 5203],
-    ['plantas/swamp-root-tangle-v1-lod0.glb', 28, .8, 1.7, 5204],
-    ['plantas/bilberry-bush-v1-lod0.glb', 24, .8, 1.6, 5205],
-    ['plantas/common-reed-v1-lod0.glb', 22, 1.2, 2.2, 5206],
-    ['plantas/hanging-vine-curtain-v1-lod0.glb', 18, 1.4, 2.8, 5207],
-    ['plantas/nettle-clump-v1-lod0.glb', 20, .8, 1.6, 5208],
-    ['plantas/grazed-grass-tussock-v1-lod0.glb', 90, .35, .85, 5209],
-    ['plantas/clover-patch-v1-lod0 (1).glb', 55, .25, .65, 5210],
-    ['plantas/sunflower-v1-lod0.glb', 14, 1.1, 1.9, 5211]
-  ];
-  for (const [path,count,minH,maxH,seed] of forestAssets) {
-    jungleAssetLoader.load(new URL('./'+path, import.meta.url).href,
-      gltf => scatterJungleAsset(gltf, path.split('/').pop(), count, minH, maxH, seed, path.startsWith('arboles/') && !path.includes('tree-fern')),
-      undefined, error => console.error('No se pudo cargar vegetación '+path,error));
-  }
+  // Vegetación adicional de costa desactivada temporalmente: quedan las palmeras.
+  // Se puede reintroducir más adelante en zonas interiores seleccionadas.
+
 
   let audio = null, muted = false;
   function startAudio(ctx) {
