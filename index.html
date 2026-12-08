@@ -45,7 +45,7 @@ button:hover{background:#294252}
 #prompt{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:9px 14px;border:1px solid #ffffff35;border-radius:9px;background:#101820df;color:#fff;font-size:13px;white-space:nowrap;display:none}
 #fishAlert{position:absolute;left:50%;top:19%;transform:translate(-50%,-10px) scale(.96);display:none;padding:15px 24px;border:2px solid #ffd166;border-radius:16px;background:linear-gradient(135deg,#173d36f2,#10242cf2);color:#fff;font-size:clamp(17px,2.4vw,25px);font-weight:900;letter-spacing:.04em;text-align:center;text-shadow:0 2px 5px #000;box-shadow:0 12px 36px #0009;z-index:20;pointer-events:none}
 #fishAlert.show{display:block;animation:fishAlertPop .22s ease-out}
-#underwaterFX{position:fixed;inset:0;z-index:8;display:none;pointer-events:none;background:radial-gradient(ellipse at 50% 12%,rgba(120,218,232,.10),rgba(3,48,75,.32) 48%,rgba(0,20,42,.62));box-shadow:inset 0 0 100px rgba(0,18,40,.35)}#underwaterFX.active{display:block}#underwaterLabel{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:7px 12px;border:1px solid #9ce8f477;border-radius:20px;background:#062b43aa;color:#d8f7ff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 4px #001}
+#underwaterFX{position:fixed;inset:0;z-index:8;display:none;pointer-events:none;background:radial-gradient(ellipse at 50% 12%,rgba(120,218,232,.10),rgba(3,48,75,.32) 48%,rgba(0,20,42,.62));box-shadow:inset 0 0 100px rgba(0,18,40,.35)}#underwaterFX.active{display:block}#touchDive,#touchSurface{display:none}.swimming-controls #touchDive,.swimming-controls #touchSurface{display:block}#underwaterLabel{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:7px 12px;border:1px solid #9ce8f477;border-radius:20px;background:#062b43aa;color:#d8f7ff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 4px #001}
 @keyframes fishAlertPop{from{opacity:0;transform:translate(-50%,-20px) scale(.88)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 #craftPanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,92vw);padding:18px;border:1px solid #ffffff45;border-radius:15px;background:#101820ed;backdrop-filter:blur(14px);display:none;pointer-events:auto;box-shadow:0 18px 60px #0009}
 #craftPanel h3{margin:0 0 5px;font-size:17px}#craftPanel .hint{color:#bdcbd3;font-size:12px;margin-bottom:12px}#craftPanel button{width:100%;display:flex;justify-content:space-between;align-items:center;margin:7px 0;text-align:left}#craftPanel button small{color:#c5d2d9;font-weight:400}#craftClose{margin-top:10px;background:#263b48}
@@ -139,10 +139,10 @@ button:hover{background:#294252}
  <div id="status">Preparando motor 3D…</div>
  <div id="touchControls" aria-label="Controles táctiles">
   <div id="touchStick"><div id="touchNub"></div></div>
-  <div id="underwaterFX"><div id="underwaterLabel">🌊 BAJO EL AGUA · MANTÉN CTRL PARA BUCEAR · ESPACIO PARA SUBIR</div></div>
   <div id="touchActions"><button id="touchJump">SALTAR</button><button id="touchDive">BUCEAR</button><button id="touchSurface">SUBIR</button><button id="touchRun">CORRER</button><button id="touchUse">USAR / E</button><button id="touchPickup">RECOGER</button><button id="touchBag">MOCHILA</button><button id="touchBuild">CONSTRUIR</button><button id="touchSit">SENTARSE</button><button id="touchDrop">SOLTAR</button><button id="touchThrow">LANZAR</button><button id="touchCook">COCINAR</button><button id="touchEat">COMER / BEBER</button></div>
   <div id="touchLookHint">Desliza aquí para mirar</div>
  </div>
+ <div id="underwaterFX"><div id="underwaterLabel">🌊 BAJO EL AGUA · MANTÉN CTRL PARA BUCEAR · ESPACIO PARA SUBIR</div></div>
 </div>
 <!-- Compatibilidad con navegadores que necesitan polyfill de import maps -->
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js"
@@ -2702,7 +2702,7 @@ function updateSurvival(dt,time) {
   }
   if(survival.health<=0&&!gameOver){gameOver=true;keys.KeyW=keys.KeyA=keys.KeyS=keys.KeyD=false;setStatus('SALUD 0 · Has perdido. La partida se reiniciará en 5 segundos…');setTimeout(()=>location.reload(),5000);}
   survival.thirst = Math.max(0, survival.thirst - .025 * dt);
-  const sprinting = (keys.ShiftLeft || keys.ShiftRight) && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD);
+  const sprinting = !swimming && (keys.ShiftLeft || keys.ShiftRight) && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD);
   const recovery = survival.hunger < 15 || survival.thirst < 15 ? 2.2 : 5;
   survival.energy = clamp(survival.energy + (sprinting && survival.energy > 0 ? -11 : recovery) * dt, 0, 100);
   if (survivalUiTimer <= 0) {
@@ -3446,6 +3446,7 @@ if (isTouchDevice) {
   const hold=(id,down,up=()=>{})=>{const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();down();});['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,e=>{e.preventDefault();up();}));};
   hold('touchRun',()=>touchRunActive=true,()=>touchRunActive=false);
   $('touchJump').addEventListener('pointerdown',e=>{e.preventDefault();if(swimming){keys.Space=true;return;}if(sitting){sitting=false;return;}if(loaded&&fallMode==='none'&&onGround&&sitBlend<.3&&(jumpState==='ground'||jumpState==='land')){jumpState='prep';jumpT=0;}});
+  $('touchJump').addEventListener('pointerup',()=>{keys.Space=false;});$('touchJump').addEventListener('pointercancel',()=>{keys.Space=false;});
   const touchHold=(id,code)=>{const el=$(id);if(!el)return;el.addEventListener('pointerdown',e=>{e.preventDefault();keys[code]=true;});['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,e=>{e.preventDefault();keys[code]=false;}));};
   touchHold('touchDive','ControlLeft');touchHold('touchSurface','Space');
   $('touchSit').addEventListener('pointerdown',e=>{e.preventDefault();toggleSit();});
@@ -3993,6 +3994,7 @@ function update(dt, time) {
   }}
   underwater=swimming && player.position.y+1.62<-.02;
   const underwaterFX=$('underwaterFX');if(underwaterFX)underwaterFX.classList.toggle('active',underwater);
+  $('touchControls')?.classList.toggle('swimming-controls',swimming);
   updateStoryMissions();
 }
 function updateDayNight(time){
