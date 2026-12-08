@@ -101,7 +101,18 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
 function terrainH(x, z) {
   const d = z - shoreZ(x);
   let h;
-  if (d < 0) h = -6 * (1 - Math.exp(d * .012));
+  if (d < 0) {
+    // Fondo oceánico con mayor profundidad y pozos naturales alejados de la costa.
+    h = -10 * (1 - Math.exp(d * .012));
+    if (d < -12) {
+      const pitA = Math.pow((x + 72) / 13, 2) + Math.pow((z - (shoreZ(-72) - 62)) / 18, 2);
+      const pitB = Math.pow((x - 18) / 17, 2) + Math.pow((z - (shoreZ(18) - 82)) / 23, 2);
+      const pitC = Math.pow((x - 88) / 12, 2) + Math.pow((z - (shoreZ(88) - 54)) / 16, 2);
+      const pitD = Math.pow((x - 126) / 20, 2) + Math.pow((z - (shoreZ(126) - 104)) / 25, 2);
+      const trench = Math.pow((x + 118) / 25, 2) + Math.pow((z - (shoreZ(-118) - 112)) / 12, 2);
+      h -= 3.6 * Math.exp(-pitA) + 4.2 * Math.exp(-pitB) + 3.1 * Math.exp(-pitC) + 4.6 * Math.exp(-pitD) + 2.4 * Math.exp(-trench);
+    }
+  }
   else {
     h = 1.2 * (1 - Math.exp(-d * .035));
     const k = ss(25, 70, d);

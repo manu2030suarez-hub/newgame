@@ -143,7 +143,7 @@ button:hover{background:#294252}
   <div id="touchActions"><button id="touchJump">SALTAR</button><button id="touchDive">BUCEAR</button><button id="touchSurface">SUBIR</button><button id="touchRun">CORRER</button><button id="touchUse">USAR / E</button><button id="touchPickup">RECOGER</button><button id="touchBag">MOCHILA</button><button id="touchBuild">CONSTRUIR</button><button id="touchSit">SENTARSE</button><button id="touchDrop">SOLTAR</button><button id="touchThrow">LANZAR</button><button id="touchCook">COCINAR</button><button id="touchEat">COMER / BEBER</button></div>
   <div id="touchLookHint">Desliza aquí para mirar</div>
  </div>
- <div id="underwaterFX"><div id="underwaterLabel">🌊 BAJO EL AGUA · MANTÉN N PARA BUCEAR · ESPACIO PARA SUBIR</div></div>
+ <div id="underwaterFX"><div id="underwaterLabel">🌊 BAJO EL AGUA · MANTÉN &lt; PARA BAJAR · SUELTA O PULSA Y PARA SUBIR</div></div>
  <div id="oxygenHud"><span>OXÍGENO</span><span id="oxygenValue" style="float:right">100%</span><div class="oxygenTrack"><div id="oxygenFill"></div></div></div>
 </div>
 <!-- Compatibilidad con navegadores que necesitan polyfill de import maps -->
@@ -187,12 +187,14 @@ const isLowPowerDevice = isTouchDevice || /Mac OS X 10_14/.test(navigator.userAg
 document.documentElement.classList.toggle('touch-device', isTouchDevice);
 const viewportWidth = () => Math.max(1, window.visualViewport?.width || document.documentElement.clientWidth || innerWidth);
 const viewportHeight = () => Math.max(1, window.visualViewport?.height || document.documentElement.clientHeight || innerHeight);
-const camera = new THREE.PerspectiveCamera(56, viewportWidth() / viewportHeight(), .03, 400);
+const camera = new THREE.PerspectiveCamera(56, viewportWidth() / viewportHeight(), .03, 165);
 const renderer = new THREE.WebGLRenderer({ antialias: !isLowPowerDevice, powerPreference: isLowPowerDevice ? 'default' : 'high-performance', failIfMajorPerformanceCaveat: false });
 renderer.setSize(viewportWidth(), viewportHeight(), false);
 let graphicsQuality='auto';
 function applyGraphicsQuality(mode='auto'){
- graphicsQuality=mode; const low=mode==='low'||(mode==='auto'&&isTouchDevice), mid=mode==='medium'||(mode==='auto'&&!isTouchDevice);
+ graphicsQuality=mode; camera.far=mode==='high'?220:mode==='medium'?175:145; camera.updateProjectionMatrix();
+ if(!scene.fog) scene.fog=new THREE.Fog(0x9aaeb5, mode==='high'?85:48, mode==='high'?205:135); else {scene.fog.near=mode==='high'?85:48;scene.fog.far=mode==='high'?205:135;}
+ const low=mode==='low'||(mode==='auto'&&isTouchDevice), mid=mode==='medium'||(mode==='auto'&&!isTouchDevice);
  const ratio=low?.72:mode==='medium'?1:1.35; renderer.setPixelRatio(Math.min(devicePixelRatio||1,ratio));
  renderer.shadowMap.enabled=!low&&(mid||mode==='high'); renderer.shadowMap.needsUpdate=true; sun.castShadow=renderer.shadowMap.enabled;
  sun.shadow.mapSize.set(low?512:mid?768:1536,low?512:mid?768:1536);
@@ -3458,7 +3460,7 @@ if (isTouchDevice) {
   $('touchJump').addEventListener('pointerdown',e=>{e.preventDefault();if(swimming){keys.Space=true;return;}if(sitting){sitting=false;return;}if(loaded&&fallMode==='none'&&onGround&&sitBlend<.3&&(jumpState==='ground'||jumpState==='land')){jumpState='prep';jumpT=0;}});
   $('touchJump').addEventListener('pointerup',()=>{keys.Space=false;});$('touchJump').addEventListener('pointercancel',()=>{keys.Space=false;});
   const touchHold=(id,code)=>{const el=$(id);if(!el)return;el.addEventListener('pointerdown',e=>{e.preventDefault();keys[code]=true;});['pointerup','pointercancel','pointerleave'].forEach(t=>el.addEventListener(t,e=>{e.preventDefault();keys[code]=false;}));};
-  touchHold('touchDive','KeyN');touchHold('touchSurface','Space');
+  touchHold('touchDive','Dive');touchHold('touchSurface','KeyY');
   $('touchSit').addEventListener('pointerdown',e=>{e.preventDefault();toggleSit();});
   $('touchUse').addEventListener('pointerdown',e=>{e.preventDefault();if(!wildlife.interact())collectNearby();});
   let touchPickupTimer=null,touchPickupHeld=false,touchPickupItem=null;const pickupBtn=$('touchPickup');pickupBtn.addEventListener('pointerdown',e=>{e.preventDefault();touchPickupHeld=false;touchPickupItem=nearbyResource;if(touchPickupItem)touchPickupTimer=setTimeout(()=>{if(touchPickupItem&&resources.includes(touchPickupItem)){holdNearbyResource(touchPickupItem);touchPickupHeld=true;}},360);else collectNearby();});pickupBtn.addEventListener('pointerup',e=>{e.preventDefault();if(touchPickupTimer)clearTimeout(touchPickupTimer);if(!touchPickupHeld&&touchPickupItem&&resources.includes(touchPickupItem))storeNearbyResource(touchPickupItem);touchPickupItem=null;});pickupBtn.addEventListener('pointercancel',()=>{if(touchPickupTimer)clearTimeout(touchPickupTimer);touchPickupItem=null;});
@@ -3486,6 +3488,8 @@ function toggleSit() {
 }
 document.addEventListener('keydown', e => {
   keys[e.code] = true;
+  if(e.key === '<' || (e.code === 'Comma' && e.shiftKey) || (e.code === 'IntlBackslash' && e.key === '<')){keys.Dive=true;e.preventDefault();}
+
   if (e.code === 'KeyH' && !e.repeat && activeTool !== 'torch') { toggleSit(); return; }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
@@ -3521,7 +3525,7 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' && sitting) { sitting = false; return; }
   if (e.code === 'Space' && loaded && !swimming && !wildlife?.isMounted?.() && fallMode==='none' && onGround && sitBlend < .3 && (jumpState === 'ground' || jumpState === 'land')) { jumpState = 'prep'; jumpT = 0; }
 });
-document.addEventListener('keyup', e => { keys[e.code]=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
+document.addEventListener('keyup', e => { keys[e.code]=false; if(e.key === '<' || e.code === 'Comma' || (e.code === 'IntlBackslash' && keys.Dive))keys.Dive=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
 setBackpackVisible(false); // La mochila comienza cerrada al iniciar una partida.
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
@@ -3711,7 +3715,7 @@ function update(dt, time) {
   const riding = !!wildlife?.isMounted?.();
   const shoreDistanceNow=player.position.z-beach.shoreZ(player.position.x);
   const shouldSwim=shoreDistanceNow < -2.8 && beach.heightAt(player.position.x,player.position.z) < -1.15 && !riding;
-  if(shouldSwim&&!swimming){swimming=true;player.position.y=-1.35;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 Estás nadando. Mantén N para bucear · Espacio para subir.');}
+  if(shouldSwim&&!swimming){swimming=true;player.position.y=-1.35;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 Estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
   if(swimming && shoreDistanceNow > -.15 && beach.heightAt(player.position.x,player.position.z) > -.18){swimming=false;player.position.y=Math.max(0,beach.heightAt(player.position.x,player.position.z));vy=0;onGround=true;jumpState='ground';setStatus('Llegaste a la orilla.');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
   const draggingBody=!!wildlife?.isDraggingCarcass?.();
@@ -3741,15 +3745,15 @@ function update(dt, time) {
   if(fallMode==='stagger'||fallMode==='recover'){fallT+=dt;if(fallT>(fallMode==='stagger'?.95:1.15)){fallMode='none';fallT=0;fallLean=0;if(character)character.rotation.set(0,0,0);}}
   updateSurvival(dt,time);
   if(swimming){
-    const diving=keys.KeyN, rising=keys.Space;
+    const diving=keys.Dive, rising=keys.KeyY;
     const seaFloor=beach.heightAt(player.position.x,player.position.z);
-    const canDive=seaFloor<=-2.15;
-    if(diving&&!rising&&canDive)player.position.y-=1.25*dt;
-    else if(rising&&!diving)player.position.y+=1.55*dt;
-    else if(!diving&&!rising)player.position.y+=(-1.35-player.position.y)*Math.min(1,dt*1.8);
-    const bottomLimit=Math.max(-5.6,seaFloor+1.02);
+    const canDive=seaFloor<=-2.65;
+    if(diving&&!rising&&canDive)player.position.y-=1.55*dt;
+    else if(rising&&!diving)player.position.y+=1.8*dt;
+    else if(!diving&&!rising)player.position.y+=(-1.15-player.position.y)*Math.min(1,dt*1.5);
+    const bottomLimit=Math.max(-10.5,seaFloor+1.02);
     player.position.y=clamp(player.position.y,bottomLimit,-1.05);
-    if(diving&&!canDive)setStatus('Aquí el agua es poco profunda. Avanza mar adentro para bucear.');
+    if(diving&&!canDive)setStatus('Aquí el fondo está cerca. Avanza mar adentro hasta la zona profunda para bucear.');
     vy=0;onGround=true;jumpState='ground';jumpT=0;rockSlideX=rockSlideZ=0;
   }
   const gy = buildGroundAt(player.position.x,player.position.z,beach.heightAt(player.position.x,player.position.z),player.position.y+.32);
