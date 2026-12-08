@@ -318,14 +318,25 @@ function makeCanvasTexture(w, h, draw, { srgb = true, repeat = true, aniso = 4 }
   return t;
 }
 function sandAlbedo(g, w, h) {
-  const img = g.createImageData(w, h), rnd = mulberry32(7), T = Math.PI * 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 1 + (rnd() - .5) * .10 + .035 * Math.sin(T * 5 * x / w) * Math.sin(T * 4 * y / h) + .03 * Math.sin(T * (11 * x / w + 7 * y / h));
-    const r = rnd(); if (r < .004) v *= .62; else if (r > .998) v *= 1.12;
-    const i = (y * w + x) * 4;
-    img.data[i] = clamp(226 * v, 0, 255); img.data[i + 1] = clamp(207 * v, 0, 255); img.data[i + 2] = clamp(165 * v, 0, 255); img.data[i + 3] = 255;
+  // Arena nueva: grano fino aleatorio, sin ondas sinusoidales ni motivos periódicos.
+  const img=g.createImageData(w,h),rnd=mulberry32(73021);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const n=(rnd()-.5)*.105;
+    const warm=(rnd()-.5)*.025;
+    const i=(y*w+x)*4;
+    img.data[i]=clamp(220*(1+n+warm),0,255);
+    img.data[i+1]=clamp(204*(1+n),0,255);
+    img.data[i+2]=clamp(171*(1+n-warm),0,255);
+    img.data[i+3]=255;
   }
-  g.putImageData(img, 0, 0);
+  g.putImageData(img,0,0);
+  // Granos y pequeños fragmentos distribuidos de forma no periódica.
+  for(let i=0;i<12500;i++){
+    const x=rnd()*w,y=rnd()*h,r=.25+rnd()*1.15;
+    const dark=rnd()<.58;
+    g.fillStyle=dark?`rgba(112,91,62,${.07+rnd()*.15})`:`rgba(255,245,218,${.08+rnd()*.18})`;
+    g.beginPath();g.ellipse(x,y,r*1.4,r,rnd()*Math.PI,0,Math.PI*2);g.fill();
+  }
 }
 // Textura de suelo selvático: tierra orgánica, manchas y briznas finas en varias tonalidades.
 function jungleGrassAlbedo(g, w, h) {
@@ -355,20 +366,20 @@ function jungleGrassAlbedo(g, w, h) {
   }
 }
 
-function sandNormal(g, w, h) {
-  const H = new Float32Array(w * h), rnd = mulberry32(11), T = Math.PI * 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const warp = .12 * Math.sin(T * 3 * x / w) + .07 * Math.sin(T * 5 * x / w + 1);
-    H[y * w + x] = Math.sin(T * (14 * y / h + warp)) * .5 + (rnd() - .5) * .35;
+function sandNormal(g,w,h) {
+  // Relieve granular isotrópico; elimina las estrías largas y repetidas.
+  const H=new Float32Array(w*h),rnd=mulberry32(99173);
+  for(let i=0;i<H.length;i++)H[i]=(rnd()-.5)*.9;
+  const img=g.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const at=y*w+x;
+    const xl=H[y*w+(x+w-1)%w],xr=H[y*w+(x+1)%w];
+    const yu=H[((y+h-1)%h)*w+x],yd=H[((y+1)%h)*w+x];
+    let nx=(xl-xr)*.72,ny=(yu-yd)*.72,nz=1,l=Math.hypot(nx,ny,nz);
+    nx/=l;ny/=l;nz/=l;
+    const i=at*4;img.data[i]=(nx*.5+.5)*255;img.data[i+1]=(ny*.5+.5)*255;img.data[i+2]=(nz*.5+.5)*255;img.data[i+3]=255;
   }
-  const img = g.createImageData(w, h), S = 2.2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const xl = H[y * w + (x + w - 1) % w], xr = H[y * w + (x + 1) % w], yu = H[((y + h - 1) % h) * w + x], yd = H[((y + 1) % h) * w + x];
-    let nx = (xl - xr) * S, ny = (yu - yd) * S, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
-    const i = (y * w + x) * 4;
-    img.data[i] = (nx * .5 + .5) * 255; img.data[i + 1] = (ny * .5 + .5) * 255; img.data[i + 2] = (nz * .5 + .5) * 255; img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
+  g.putImageData(img,0,0);
 }
 function barkTex(g, w, h) {
   const rnd = mulberry32(21);
@@ -614,33 +625,50 @@ function create(scene, renderer, opts = {}) {
   }
   tgeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   tgeo.computeVertexNormals();
-  const sandMap = makeCanvasTexture(512, 512, sandAlbedo, { aniso }); sandMap.repeat.set(8, 8);
-  const sandNrm = makeCanvasTexture(256, 256, sandNormal, { srgb: false, aniso }); sandNrm.repeat.set(24, 24);
+  const sandMap = makeCanvasTexture(512, 512, sandAlbedo, { aniso }); sandMap.repeat.set(1.6, 1.6);
+  const sandNrm = makeCanvasTexture(256, 256, sandNormal, { srgb: false, aniso }); sandNrm.repeat.set(5, 5);
   const sandMat = new THREE.MeshStandardMaterial({ map: sandMap, normalMap: sandNrm, normalScale: new THREE.Vector2(.7, .7), roughness: .95, metalness: 0, vertexColors: true });
   // Shader sencillo de arena húmeda: evita referencias a máscaras retiradas
   // y mantiene visible la playa con una transición suave junto al mar.
   sandMat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=position.y;vXZ=position.xz;');
+      .replace('#include <common>', '#include <common>\\nvarying vec3 vSandWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvSandWorld=(modelMatrix*vec4(position,1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;uniform float uTime;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vSandWorld;uniform float uTime;
+        float sandHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+        float sandNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+          return mix(mix(sandHash(i),sandHash(i+vec2(1.,0.)),f.x),
+                     mix(sandHash(i+vec2(0.,1.)),sandHash(i+vec2(1.,1.)),f.x),f.y);}
+        float sandShore(float x){return -35.+5.*sin(x*.022+1.3)+2.2*sin(x*.07+.4)+1.1*sin(x*.19)+.62*sin(x*.43+2.4)+.28*sin(x*.91+1.1);}
+      `)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float bwWsh=.06+.035*sin(uTime*.45+vXZ.x*.035);
-        float bwN=fract(sin(dot(vXZ,vec2(12.9898,78.233)))*43758.5453);
-        vec2 sandP=vXZ;
-        float sandBroad=sin(sandP.x*.037+sin(sandP.y*.021)*1.7)*.5+sin(sandP.y*.029-sandP.x*.014)*.5;
-        float sandMid=sin(sandP.x*.19+sin(sandP.y*.13)*1.4)*sin(sandP.y*.17+sandP.x*.08);
-        float sandFine=sin(sandP.x*1.7+sin(sandP.y*1.3)*.8)*sin(sandP.y*1.9-sandP.x*.6);
-        diffuseColor.rgb*=.94+sandBroad*.045+sandMid*.035+sandFine*.012+(bwN-.5)*.025;
-        float bwEdge=bwWsh+(bwN-.5)*.025;
-        float bwFilm=1.-smoothstep(bwEdge-.025,bwEdge,vH);
-        float bwWet=1.-smoothstep(bwEdge,bwEdge+.28,vH);
-        float bwFoam=smoothstep(bwEdge-.10,bwEdge-.02,vH)*(1.-smoothstep(bwEdge-.02,bwEdge,vH));
-        diffuseColor.rgb*=mix(1.,.68,max(bwWet*.8,bwFilm));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93),bwFoam*.45);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,max(bwWet*.6,bwFilm));');
+        vec2 sp=vSandWorld.xz;
+        float broad=sandNoise(sp*.075+vec2(13.7,4.2));
+        float middle=sandNoise(sp*.72+vec2(8.1,21.4));
+        float grain=sandNoise(sp*5.4+vec2(31.2,7.8));
+        float speck=sandNoise(sp*18.0+vec2(4.7,43.1));
+        float natural=.94+broad*.10+middle*.045+(grain-.5)*.035+(speck-.5)*.018;
+        diffuseColor.rgb*=natural;
+        // La humedad depende de la distancia real a la costa, no de la altura del terreno.
+        float shoreD=sp.y-sandShore(sp.x);
+        float wetNoise=(sandNoise(sp*.31+vec2(uTime*.012,17.))-.5)*1.35;
+        float wet=1.-smoothstep(.35+wetNoise,9.5+wetNoise,shoreD);
+        diffuseColor.rgb*=mix(1.,.77,wet*.82);
+        // Espuma fragmentada que avanza y retrocede sobre la arena mojada.
+        float tide=uTime*.72+sp.x*.035;
+        float foamNoise=sandNoise(sp*.92+vec2(tide,-tide*.37));
+        float foamEdge=shoreD-(1.15+wetNoise*.55+.48*sin(tide));
+        float foamBand=1.-smoothstep(.12,.72,abs(foamEdge+(foamNoise-.5)*.9));
+        float foamBreak=smoothstep(.34,.72,foamNoise);
+        float foam=clamp(foamBand*foamBreak*wet,0.,.88);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.94,.91),foam*.92);
+      `)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.34,wet*.65);
+        roughnessFactor=mix(roughnessFactor,.82,foam);`);
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
   terrain.receiveShadow = true;
