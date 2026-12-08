@@ -45,6 +45,7 @@ button:hover{background:#294252}
 #prompt{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:9px 14px;border:1px solid #ffffff35;border-radius:9px;background:#101820df;color:#fff;font-size:13px;white-space:nowrap;display:none}
 #fishAlert{position:absolute;left:50%;top:19%;transform:translate(-50%,-10px) scale(.96);display:none;padding:15px 24px;border:2px solid #ffd166;border-radius:16px;background:linear-gradient(135deg,#173d36f2,#10242cf2);color:#fff;font-size:clamp(17px,2.4vw,25px);font-weight:900;letter-spacing:.04em;text-align:center;text-shadow:0 2px 5px #000;box-shadow:0 12px 36px #0009;z-index:20;pointer-events:none}
 #fishAlert.show{display:block;animation:fishAlertPop .22s ease-out}
+#oxygenHud{position:fixed;left:50%;top:112px;transform:translateX(-50%);width:min(220px,58vw);padding:7px 10px;border:1px solid #9eeaff66;border-radius:10px;background:#03283dbb;color:#e7fbff;display:none;z-index:9;pointer-events:none;font:700 10px system-ui;letter-spacing:.12em;text-shadow:0 1px 3px #001}#oxygenHud.active{display:block}#oxygenHud .oxygenTrack{height:6px;margin-top:5px;border-radius:8px;background:#ffffff35;overflow:hidden}#oxygenFill{height:100%;width:100%;background:linear-gradient(90deg,#49d7e8,#b9f6ff);transition:width .15s linear}#oxygenHud.low #oxygenFill{background:#ff986b}
 #underwaterFX{position:fixed;inset:0;z-index:8;display:none;pointer-events:none;background:radial-gradient(ellipse at 50% 12%,rgba(120,218,232,.10),rgba(3,48,75,.32) 48%,rgba(0,20,42,.62));box-shadow:inset 0 0 100px rgba(0,18,40,.35)}#underwaterFX.active{display:block}#touchDive,#touchSurface{display:none}.swimming-controls #touchDive,.swimming-controls #touchSurface{display:block}#underwaterLabel{position:absolute;left:50%;top:76px;transform:translateX(-50%);padding:7px 12px;border:1px solid #9ce8f477;border-radius:20px;background:#062b43aa;color:#d8f7ff;font-size:11px;letter-spacing:.12em;text-shadow:0 1px 4px #001}
 @keyframes fishAlertPop{from{opacity:0;transform:translate(-50%,-20px) scale(.88)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 #craftPanel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,92vw);padding:18px;border:1px solid #ffffff45;border-radius:15px;background:#101820ed;backdrop-filter:blur(14px);display:none;pointer-events:auto;box-shadow:0 18px 60px #0009}
@@ -143,6 +144,7 @@ button:hover{background:#294252}
   <div id="touchLookHint">Desliza aquí para mirar</div>
  </div>
  <div id="underwaterFX"><div id="underwaterLabel">🌊 BAJO EL AGUA · MANTÉN CTRL PARA BUCEAR · ESPACIO PARA SUBIR</div></div>
+ <div id="oxygenHud"><span>OXÍGENO</span><span id="oxygenValue" style="float:right">100%</span><div class="oxygenTrack"><div id="oxygenFill"></div></div></div>
 </div>
 <!-- Compatibilidad con navegadores que necesitan polyfill de import maps -->
 <script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js"
@@ -255,6 +257,11 @@ const RIDE={abd:.42,thigh:.95,calf:-1.15,foot:.25,drop:.80};
 function ridingInputMag(){return (keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight)?1:0;}
 let crouchBlend=0, sitSide=1;
 let swimming=false, underwater=false; // V50: natación y buceo
+let oxygen=100, oxygenUiTimer=0, bubbleClock=0;
+const underwaterBubbles=[];
+const bubbleGeo=new THREE.SphereGeometry(.026,6,5);
+const bubbleMat=new THREE.MeshBasicMaterial({color:0xb8f5ff,transparent:true,opacity:.62,depthWrite:false});
+for(let i=0;i<14;i++){const m=new THREE.Mesh(bubbleGeo,bubbleMat);m.visible=false;scene.add(m);underwaterBubbles.push({mesh:m,life:0,speed:0});}
 let sitting=false, sitBlend=0, fallPitch=0, hipRestH=.92, rideBob=0;   // v48: sentarse, caída continua, cabalgar
 let jumpState = 'ground', jumpT = 0, airTt = 1, landAmt = .6;
 let baseY = 0, eyeUp = .1;
@@ -2686,6 +2693,9 @@ function updateSurvivalUI(){
   $('healthFill').style.background=survival.health<30?'#e34e43':'#d96b63';
 }
 function updateSurvival(dt,time) {
+  if(underwater){oxygen=Math.max(0,oxygen-9.5*dt);if(oxygen<=0)survival.health=Math.max(0,survival.health-3.2*dt);}
+  else oxygen=Math.min(100,oxygen+24*dt);
+  oxygenUiTimer-=dt;if(oxygenUiTimer<=0){const hud=$('oxygenHud');hud?.classList.toggle('active',underwater);hud?.classList.toggle('low',oxygen<25);$('oxygenFill').style.width=oxygen+'%';$('oxygenValue').textContent=Math.ceil(oxygen)+'%';oxygenUiTimer=.12;}
   coconutHitCooldown=Math.max(0,coconutHitCooldown-dt);
   survival.hunger = Math.max(0, survival.hunger - .038 * dt);
   if(survival.hunger<=0)survival.health=Math.max(0,survival.health-.10*dt);
@@ -3995,6 +4005,12 @@ function update(dt, time) {
   }}
   underwater=swimming && player.position.y+1.62<-.02;
   const underwaterFX=$('underwaterFX');if(underwaterFX)underwaterFX.classList.toggle('active',underwater);
+  bubbleClock-=dt;
+  if(underwater){
+    if(bubbleClock<=0){bubbleClock=.16+Math.random()*.16;const b=underwaterBubbles.find(v=>v.life<=0);if(b){b.life=1.25+Math.random()*.75;b.speed=.45+Math.random()*.65;b.mesh.position.set(player.position.x+(Math.random()-.5)*.32,player.position.y+1.42,player.position.z+(Math.random()-.5)*.28);b.mesh.scale.setScalar(.65+Math.random()*1.25);b.mesh.visible=true;}}
+  }
+  for(const b of underwaterBubbles){if(b.life<=0)continue;b.life-=dt;b.mesh.position.y+=b.speed*dt;b.mesh.position.x+=Math.sin(time*3+b.life*7)*.08*dt;if(b.life<=0||b.mesh.position.y>-.02)b.mesh.visible=false;}
+  const oxygenHud=$('oxygenHud');if(oxygenHud)oxygenHud.classList.toggle('active',underwater);
   $('touchControls')?.classList.toggle('swimming-controls',swimming);
   updateStoryMissions();
 }
