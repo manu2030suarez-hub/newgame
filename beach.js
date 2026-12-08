@@ -191,18 +191,37 @@ void main(){
 }`;
 
 const WATER_VERT = `
+uniform float uTime;
 varying vec3 vWorld;
+varying float vWaveHeight;
 #include <fog_pars_vertex>
+${GLSL_NOISE}
+${GLSL_SHORE}
+void bwGerstner(inout vec3 p3,vec2 p,vec2 dir,float lam,float amp,float steep){
+  vec2 dn=normalize(dir);float k=6.2831853/lam;float omega=sqrt(9.81*k);
+  float phase=k*dot(dn,p)-omega*uTime;float qa=steep*amp;
+  p3.x+=dn.x*qa*cos(phase);p3.z+=dn.y*qa*cos(phase);p3.y+=amp*sin(phase);
+}
 void main(){
-  vec4 wp=modelMatrix*vec4(position,1.);
-  vWorld=wp.xyz;
-  vec4 mvPosition=viewMatrix*wp;
-  gl_Position=projectionMatrix*mvPosition;
+  vec3 displaced=position;
+  vec3 baseWorld=(modelMatrix*vec4(position,1.)).xyz;
+  vec2 p=baseWorld.xz;float depth=max(0.,-bwTerrH(p));
+  float shoreFade=smoothstep(.05,3.8,depth);
+  vec2 d1=normalize(vec2(.15,1.)),d2=normalize(vec2(-.45,1.));
+  float k1=6.2831853/64.,k2=6.2831853/32.;
+  float ph1=k1*dot(d1,p)-sqrt(9.81*k1)*uTime;
+  float ph2=k2*dot(d2,p)-sqrt(9.81*k2)*uTime;
+  float h=(.40*sin(ph1)+.20*sin(ph2))*shoreFade;
+  bwGerstner(displaced,p,vec2(.15,1.),64.,.40*shoreFade,.55);
+  bwGerstner(displaced,p,vec2(-.45,1.),32.,.20*shoreFade,.48);
+  vec4 wp=modelMatrix*vec4(displaced,1.);vWorld=wp.xyz;vWaveHeight=h;
+  vec4 mvPosition=viewMatrix*wp;gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
 }`;
 const WATER_FRAG = `
 uniform float uTime;uniform vec3 uSunDir;uniform vec3 uSunCol;uniform vec3 uZenith;uniform vec3 uHorizon;
 varying vec3 vWorld;
+varying float vWaveHeight;
 #include <fog_pars_fragment>
 ${GLSL_NOISE}
 ${GLSL_SKY}
@@ -223,9 +242,9 @@ void main(){
   float hf=1.-.7*smoothstep(50.,400.,dist);
 
   vec2 g=vec2(0.);
-  bwWave(g,p,vec2(.15,1.),58.,.52);
-  bwWave(g,p,vec2(-.45,1.),28.,.22);
-  bwWave(g,p,vec2(.55,1.),9.5,.06);
+  bwWave(g,p,vec2(.15,1.),64.,.40);
+  bwWave(g,p,vec2(-.45,1.),32.,.20);
+  bwWave(g,p,vec2(.55,1.),12.,.055);
   bwWave(g,p,vec2(-.2,1.),4.8,.028*hf);
   bwWave(g,p,vec2(.8,.6),2.3,.013*hf);
   bwWave(g,p,vec2(-.7,.7),1.1,.006*hf);
@@ -272,7 +291,9 @@ void main(){
   float surf=brokenBand*smoothstep(.18,.55,micro+lace);
   surf*=1.-smoothstep(7.,24.,q);
   surf*=1.+bigSet*.55;
-  float foam=clamp(edge+surf*.72,0.,.94);
+  float crestFoam=smoothstep(.22,.38,vWaveHeight)*(1.-smoothstep(.48,.62,vWaveHeight));
+  crestFoam*=smoothstep(2.5,7.,depth);
+  float foam=clamp(edge+surf*.72+crestFoam*.16,0.,.96);
   col=mix(col,vec3(.88,.94,.94),foam*.84);
   // Variación orgánica y muy sutil de luz bajo el agua, sin mosaicos visibles.
   float waterGrain=bwFbm(p*.42+vec2(uTime*.025,5.));
@@ -675,7 +696,7 @@ function create(scene, renderer, opts = {}) {
     scene.add(beachSand);
   }
 
-  const waterGeo = new THREE.PlaneGeometry(6000, 6000); waterGeo.rotateX(-Math.PI / 2);
+  const waterGeo = new THREE.PlaneGeometry(6000, 6000, 512, 512); waterGeo.rotateX(-Math.PI / 2);
   const waterMat = new THREE.ShaderMaterial({
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       uTime: { value: 0 }, uSunDir: { value: sunDir }, uSunCol: { value: new THREE.Vector3(1, .88, .70) },
@@ -1066,6 +1087,15 @@ function create(scene, renderer, opts = {}) {
   }
   function setMuted(m) { muted = !!m; }
 
+  // Altura física compartida con el shader de olas Gerstner.
+  function waveHeightAt(x,z,time=0) {
+    const depth=Math.max(0,-terrainH(x,z)),fade=ss(.05,3.8,depth);
+    const d1=Math.hypot(.15,1),d2=Math.hypot(-.45,1);
+    const k1=Math.PI*2/64,k2=Math.PI*2/32;
+    const p1=k1*((.15/d1)*x+(1/d1)*z)-Math.sqrt(9.81*k1)*time;
+    const p2=k2*((-.45/d2)*x+(1/d2)*z)-Math.sqrt(9.81*k2)*time;
+    return fade*(.40*Math.sin(p1)+.20*Math.sin(p2));
+  }
   const SWIM = -19.4; // Profundidad normal de entrada al agua.
   // En la costa del claro con pasto se permite avanzar bastante más mar adentro.
   function localSwimDepth(x) { return SWIM - 24 * ss(12, 34, Math.abs(x - 94)); }
@@ -1233,7 +1263,7 @@ function create(scene, renderer, opts = {}) {
   }
 
   function consumeWaveImpact(){const v=waveImpactPending;waveImpactPending=null;return v;}
-  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
+  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
 }
 
