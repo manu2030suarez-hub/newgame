@@ -17,7 +17,7 @@ function vnoise(x, z) {
 }
 function fbm2(x, z) { let s = 0, a = .5; for (let i = 0; i < 4; i++) { s += a * vnoise(x, z); x = x * 2.03 + 11.7; z = z * 2.03 + 5.3; a *= .5; } return s; }
 
-function shoreZ(x) { return -35 + 5 * Math.sin(x * .022 + 1.3) + 2.2 * Math.sin(x * .07 + .4) + 1.1 * Math.sin(x * .19); }
+function shoreZ(x) { return -35 + 5 * Math.sin(x * .022 + 1.3) + 2.2 * Math.sin(x * .07 + .4) + 1.1 * Math.sin(x * .19) + .62 * Math.sin(x * .43 + 2.4) + .28 * Math.sin(x * .91 + 1.1); }
 
 const CAVE_DEFAULT_X = -48;
 const CAVE_RH = 14.2;
@@ -139,7 +139,7 @@ float bwNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 float bwFbm(vec2 p){float a=.5,s=0.;for(int i=0;i<3;i++){s+=a*bwNoise(p);p=p*2.03+17.1;a*=.5;}return s;}
 `;
 const GLSL_SHORE = `
-float bwShoreZ(float x){return -35.+5.*sin(x*.022+1.3)+2.2*sin(x*.07+.4)+1.1*sin(x*.19);}
+float bwShoreZ(float x){return -35.+5.*sin(x*.022+1.3)+2.2*sin(x*.07+.4)+1.1*sin(x*.19)+.62*sin(x*.43+2.4)+.28*sin(x*.91+1.1);}
 float bwTerrH(vec2 p){
  float d=p.y-bwShoreZ(p.x);
  if(d<0.){
@@ -260,25 +260,25 @@ void main(){
   // Borde de costa irregular: ruido en varias escalas rompe la línea recta
   // y evita las bandas sinusoidales repetidas en la espuma.
   float d0=p.y-bwShoreZ(p.x);
-  float shorelineNoise=(bwFbm(p*.19+vec2(3.7,-uTime*.018))-.5)*1.15
-                     +(bwNoise(p*1.15+vec2(uTime*.035,8.1))-.5)*.22;
+  float shorelineNoise=(bwFbm(p*.19+vec2(3.7,-uTime*.018))-.5)*.48
+                     +(bwNoise(p*1.15+vec2(uTime*.035,8.1))-.5)*.12;
   float q=max(-(d0+shorelineNoise),0.);
   float n=bwFbm(p*.72+vec2(uTime*.035,-uTime*.021));
   float micro=bwFbm(p*2.1+vec2(13.2,-7.4));
-  float edge=(1.-smoothstep(.015,.52,depth))*(.30+.70*n);
+  float edge=(1.-smoothstep(.015,.78,depth))*(.34+.66*n);
   float bandDist=abs(q-(.55+1.45*n));
   float brokenBand=(1.-smoothstep(.10,.78,bandDist))*(1.-smoothstep(3.5,12.,q));
   float lace=(bwFbm(p*1.35+vec2(uTime*.045,4.))-.42)*.55;
   float surf=brokenBand*smoothstep(.18,.55,micro+lace);
   surf*=1.-smoothstep(7.,24.,q);
   surf*=1.+bigSet*.55;
-  float foam=clamp(edge+surf*.62,0.,.88);
-  col=mix(col,vec3(.88,.94,.94),foam*.72);
+  float foam=clamp(edge+surf*.72,0.,.94);
+  col=mix(col,vec3(.88,.94,.94),foam*.84);
   // Variación orgánica y muy sutil de luz bajo el agua, sin mosaicos visibles.
   float waterGrain=bwFbm(p*.42+vec2(uTime*.025,5.));
   col*=.97+.06*waterGrain;
 
-  float shoreFade=smoothstep(.002,.16,depth);
+  float shoreFade=smoothstep(.002,.72,depth);
   float a=clamp(.34+depth*.46,0.,.96)*shoreFade;
   a=max(a,foam*.78*smoothstep(.002,.055,depth));
   gl_FragColor=vec4(col,a);
@@ -593,8 +593,8 @@ function create(scene, renderer, opts = {}) {
   }
   tgeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   tgeo.computeVertexNormals();
-  const sandMap = makeCanvasTexture(512, 512, sandAlbedo, { aniso }); sandMap.repeat.set(140, 140);
-  const sandNrm = makeCanvasTexture(256, 256, sandNormal, { srgb: false, aniso }); sandNrm.repeat.set(350, 350);
+  const sandMap = makeCanvasTexture(512, 512, sandAlbedo, { aniso }); sandMap.repeat.set(8, 8);
+  const sandNrm = makeCanvasTexture(256, 256, sandNormal, { srgb: false, aniso }); sandNrm.repeat.set(24, 24);
   const sandMat = new THREE.MeshStandardMaterial({ map: sandMap, normalMap: sandNrm, normalScale: new THREE.Vector2(.7, .7), roughness: .95, metalness: 0, vertexColors: true });
   // Shader sencillo de arena húmeda: evita referencias a máscaras retiradas
   // y mantiene visible la playa con una transición suave junto al mar.
@@ -608,6 +608,11 @@ function create(scene, renderer, opts = {}) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         float bwWsh=.06+.035*sin(uTime*.45+vXZ.x*.035);
         float bwN=fract(sin(dot(vXZ,vec2(12.9898,78.233)))*43758.5453);
+        vec2 sandP=vXZ;
+        float sandBroad=sin(sandP.x*.037+sin(sandP.y*.021)*1.7)*.5+sin(sandP.y*.029-sandP.x*.014)*.5;
+        float sandMid=sin(sandP.x*.19+sin(sandP.y*.13)*1.4)*sin(sandP.y*.17+sandP.x*.08);
+        float sandFine=sin(sandP.x*1.7+sin(sandP.y*1.3)*.8)*sin(sandP.y*1.9-sandP.x*.6);
+        diffuseColor.rgb*=.94+sandBroad*.045+sandMid*.035+sandFine*.012+(bwN-.5)*.025;
         float bwEdge=bwWsh+(bwN-.5)*.025;
         float bwFilm=1.-smoothstep(bwEdge-.025,bwEdge,vH);
         float bwWet=1.-smoothstep(bwEdge,bwEdge+.28,vH);
@@ -625,14 +630,14 @@ function create(scene, renderer, opts = {}) {
   // Se superpone unos centímetros al terreno para evitar que desaparezca por z-fighting
   // o por la resolución de la malla general, sin alterar la altura usada por las colisiones.
   {
-    const beachSegmentsX = 160, beachSegmentsD = 24;
+    const beachSegmentsX = 240, beachSegmentsD = 56;
     const beachPositions = [], beachUvs = [], beachIndices = [];
     for (let iz = 0; iz <= beachSegmentsD; iz++) {
-      const d = .35 + (32 - .35) * iz / beachSegmentsD;
+      const d = .02 + (72 - .02) * iz / beachSegmentsD;
       for (let ix = 0; ix <= beachSegmentsX; ix++) {
         const x = -150 + 300 * ix / beachSegmentsX;
         const z = shoreZ(x) + d;
-        const y = terrainH(x, z) + .055;
+        const y = terrainH(x, z) + .035;
         beachPositions.push(x, y, z);
         beachUvs.push(x / 7.5, d / 7.5);
       }
