@@ -3714,9 +3714,16 @@ function update(dt, time) {
   const mvBlock = campfireBuilding || campfirePlacementMode || bowlPlacementMode || fishingState === 'reeling' || fishingState === 'landing' || sitBlend > .35;
   const riding = !!wildlife?.isMounted?.();
   const shoreDistanceNow=player.position.z-beach.shoreZ(player.position.x);
-  const shouldSwim=shoreDistanceNow < -2.8 && beach.heightAt(player.position.x,player.position.z) < -1.15 && !riding;
-  if(shouldSwim&&!swimming){swimming=true;player.position.y=-1.35;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 Estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
-  if(swimming && shoreDistanceNow > -.15 && beach.heightAt(player.position.x,player.position.z) > -.18){swimming=false;player.position.y=Math.max(0,beach.heightAt(player.position.x,player.position.z));vy=0;onGround=true;jumpState='ground';setStatus('Llegaste a la orilla.');}
+  // El nivel del mar se compara con la altura del terreno bajo los pies.
+  // La natación solo empieza cuando el agua cubre casi toda la altura del personaje (cuello).
+  const groundWaterY=beach.heightAt(player.position.x,player.position.z);
+  const waterSurfaceY=.06+.045*Math.sin(time*.72+player.position.x*.055)+.025*Math.sin(time*1.13+player.position.z*.08);
+  const waterDepthNow=waterSurfaceY-groundWaterY;
+  const swimEntryDepth=HEIGHT*.84;
+  const swimExitDepth=.48;
+  const shouldSwim=waterDepthNow>=swimEntryDepth&&!riding;
+  if(shouldSwim&&!swimming){swimming=true;player.position.y=-1.15;vy=0;onGround=true;jumpState='ground';sitting=false;fallMode='none';setStatus('🌊 El agua ya te cubre: estás nadando. Mantén < para bucear · Suelta o pulsa Y para subir.');}
+  if(swimming && (waterDepthNow<swimExitDepth||riding)){swimming=false;player.position.y=groundWaterY;vy=0;onGround=true;jumpState='ground';setStatus('El agua está baja. Volviste a caminar.');}
   const moving = !riding && fallMode==='none' && !mvBlock && (!!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) || (isTouchDevice && Math.hypot(touchMove.x,touchMove.z)>.12));
   const draggingBody=!!wildlife?.isDraggingCarcass?.();
   const running = !draggingBody && (!!(keys.ShiftLeft || keys.ShiftRight) || touchRunActive) && survival.energy > 1;
