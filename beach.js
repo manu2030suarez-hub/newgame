@@ -590,10 +590,10 @@ function create(scene, renderer, opts = {}) {
   sandMat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying float vH;varying vec2 vXZ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvH=position.y;vXZ=position.xz;');
+      .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvH=position.y;vXZ=position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\\nvarying float vH;varying vec2 vXZ;uniform float uTime;')
+      .replace('#include <common>', '#include <common>\nvarying float vH;varying vec2 vXZ;uniform float uTime;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         float bwWsh=.06+.035*sin(uTime*.45+vXZ.x*.035);
         float bwN=fract(sin(dot(vXZ,vec2(12.9898,78.233)))*43758.5453);
@@ -603,7 +603,7 @@ function create(scene, renderer, opts = {}) {
         float bwFoam=smoothstep(bwEdge-.10,bwEdge-.02,vH)*(1.-smoothstep(bwEdge-.02,bwEdge,vH));
         diffuseColor.rgb*=mix(1.,.68,max(bwWet*.8,bwFilm));
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93),bwFoam*.45);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\\nroughnessFactor=mix(roughnessFactor,.22,max(bwWet*.6,bwFilm));');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,max(bwWet*.6,bwFilm));');
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
   terrain.receiveShadow = true;
@@ -623,7 +623,9 @@ function create(scene, renderer, opts = {}) {
   water.frustumCulled = false; water.renderOrder = 2;
   scene.add(water);
 
-  // Los reflejos por raycasting se desactivan: intersectar toda la escena causaba tirones.\n\n  const trunkTex = makeCanvasTexture(128, 512, barkTex, { aniso });
+  // Los reflejos por raycasting se desactivan: intersectar toda la escena causaba tirones.
+
+  const trunkTex = makeCanvasTexture(128, 512, barkTex, { aniso });
   const frondTexture = makeCanvasTexture(256, 512, frondTex, { aniso, repeat: false });
   const swayCommon = '\nuniform float uTime;';
   const trunkMat = new THREE.MeshStandardMaterial({ map: trunkTex, bumpMap: trunkTex, bumpScale: 1.5, roughness: .92, side: THREE.DoubleSide });
