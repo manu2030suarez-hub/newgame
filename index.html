@@ -3943,6 +3943,7 @@ function update(dt, time) {
     _look.x += Math.sin(cameraYawLag) * .10;
     camera.lookAt(_look);camera.rotation.z+=cameraWaveRoll*.72;
   }
+  if(swimming && player.position.y+1.62<-.02 && !firstPerson)camera.position.y=Math.min(camera.position.y,-.18);
   updateResources(dt, time);
   updateCampfirePlacement();
   updateCampfire(dt, time);
@@ -4007,7 +4008,7 @@ function updateDayNight(time){
   moon.position.copy(player.position).addScaledVector(dir,-82);moon.visible=night>.04;moonGlow.position.copy(moon.position);moonGlow.intensity=.16*night;stars.position.copy(player.position);stars.material.opacity=clamp((night-.12)/.65,0,.88);
   const domeU=beach.dome?.material?.uniforms;if(domeU){domeU.uSunDir.value.set(dir.x,dir.y,dir.z);domeU.uSunCol.value.set(sunCol.r,sunCol.g,sunCol.b);domeU.uZenith.value.set(.008,.018,.065).lerp(new THREE.Vector3(.06,.24,.62),day);domeU.uHorizon.value.set(.025,.04,.105).lerp(new THREE.Vector3(.52,.74,.90),day);}
   const waterU=beach?.water?.material?.uniforms;if(waterU?.uSunDir)waterU.uSunDir.value.set(dir.x,dir.y,dir.z);if(waterU?.uSunCol)waterU.uSunCol.value.set(sunCol.r,sunCol.g,sunCol.b);
-  scene.fog.color.set(0x111b31).lerp(new THREE.Color(0x9eb9cc),day);scene.fog.density=.0062-.002*day+(stormActive?.0045:rainActive?.0014:0);renderer.toneMappingExposure=(.62+.38*day)*(stormActive?.72:rainActive?.88:1)+(lightningFlash*.16);
+  if(underwater){scene.fog.color.set(0x07394b);scene.fog.density=.052;renderer.toneMappingExposure=.58;}else{scene.fog.color.set(0x111b31).lerp(new THREE.Color(0x9eb9cc),day);scene.fog.density=.0062-.002*day+(stormActive?.0045:rainActive?.0014:0);renderer.toneMappingExposure=(.62+.38*day)*(stormActive?.72:rainActive?.88:1)+(lightningFlash*.16);}
   const hour=(6+time/cycle*24)%24;let label;if(hour>=5&&hour<7)label='Amanecer';else if(hour>=7&&hour<17)label='Día';else if(hour>=17&&hour<19)label='Atardecer';else label='Noche';
   const hh=Math.floor(hour),mm=Math.floor((hour%1)*60);$('dayClock').textContent=`${night>.5?'🌙':'☀️'} ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')} · ${label} ${$('dayClock').dataset.weather||''}`;
 }
