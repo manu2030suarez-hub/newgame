@@ -1121,7 +1121,7 @@ function create(scene, renderer, opts = {}) {
 
   function constrain(p, previous=null) {
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return p;
-    p.x = clamp(p.x, -150, 150); p.z = clamp(p.z, -260, 150);
+    p.x = clamp(p.x, -150, 150); p.z = clamp(p.z, -420, 150);
     if (!Number.isFinite(p.y)) p.y = terrainH(p.x, p.z);
     const sz = shoreZ(p.x) + localSwimDepth(p.x); if (p.z < sz) p.z = sz;
     let sweptRockHit=false;
