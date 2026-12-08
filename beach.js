@@ -631,6 +631,63 @@ function create(scene, renderer, opts = {}) {
   water.frustumCulled = false; water.renderOrder = 2;
   scene.add(water);
 
+  // Reflejos aproximados por rayos: cámara -> superficie -> objeto (palmeras y objetos altos).
+  // Los impactos se dibujan como manchas alargadas y tenues sobre la superficie del mar.
+  const reflectionRaycaster = new THREE.Raycaster();
+  const reflectionPlane = new THREE.Plane(new THREE.Vector3(0,1,0), 0);
+  const reflectionNormal = new THREE.Vector3(0,1,0);
+  const reflectionUp = new THREE.Vector3(0,1,0);
+  const reflectionNdc = new THREE.Vector2();
+  const reflectionPoint = new THREE.Vector3();
+  const reflectionDirection = new THREE.Vector3();
+  const reflectionHitObjects = [];
+  const reflectionGeo = new THREE.CircleGeometry(1, 16);
+  const reflectionPatches = [];
+  for(let i=0;i<9;i++){
+    const mat=new THREE.MeshBasicMaterial({color:0x426d56,transparent:true,opacity:.22,depthWrite:false,side:THREE.DoubleSide});
+    const patch=new THREE.Mesh(reflectionGeo,mat);
+    patch.rotation.x=-Math.PI/2;patch.visible=false;patch.renderOrder=3;
+    scene.add(patch);reflectionPatches.push(patch);
+  }
+  let reflectionUpdateAt=-1;
+  function updateWaterObjectReflections(viewCamera, now){
+    if(!viewCamera || viewCamera.position.y<.25 || now-reflectionUpdateAt<.32)return;
+    reflectionUpdateAt=now;
+    const samples=[[-.68,-.22],[0,-.22],[.68,-.22],[-.68,-.55],[0,-.55],[.68,-.55],[-.68,-.84],[0,-.84],[.68,-.84]];
+    for(let i=0;i<reflectionPatches.length;i++){
+      const patch=reflectionPatches[i],sample=samples[i];
+      reflectionNdc.set(sample[0],sample[1]);
+      reflectionRaycaster.setFromCamera(reflectionNdc,viewCamera);
+      const incoming=reflectionRaycaster.ray.direction;
+      if(incoming.y>=-.015){patch.visible=false;continue;}
+      const denom=incoming.y;
+      const distance=-viewCamera.position.y/denom;
+      if(distance<=0||distance>150){patch.visible=false;continue;}
+      reflectionPoint.copy(viewCamera.position).addScaledVector(incoming,distance);
+      if(terrainH(reflectionPoint.x,reflectionPoint.z)>-.08){patch.visible=false;continue;}
+      reflectionDirection.copy(incoming).reflect(reflectionNormal).normalize();
+      reflectionRaycaster.set(reflectionPoint.clone().addScaledVector(reflectionUp,.035),reflectionDirection);
+      reflectionRaycaster.near=.02;reflectionRaycaster.far=85;
+      const hits=reflectionRaycaster.intersectObjects(scene.children,true);
+      const hit=hits.find(h=>{
+        const o=h.object;
+        return o!==water&&o!==terrain&&o!==dome&&o!==patch&&h.point.y>.45&&
+          (o.isInstancedMesh||/palm|frond|trunk/i.test(o.name||''));
+      });
+      if(!hit){patch.visible=false;continue;}
+      const material=Array.isArray(hit.object.material)?hit.object.material[0]:hit.object.material;
+      if(material?.color)patch.material.color.copy(material.color);
+      else patch.material.color.set(0x527b4c);
+      const dist=hit.distance;
+      const scale=THREE.MathUtils.clamp(1.35-dist*.012,.42,1.15);
+      patch.position.set(reflectionPoint.x,.035,reflectionPoint.z);
+      patch.rotation.set(-Math.PI/2,Math.atan2(reflectionDirection.x,reflectionDirection.z),0);
+      patch.scale.set(scale*.34,scale*1.25,1);
+      patch.material.opacity=THREE.MathUtils.clamp(.24-dist*.0017,.08,.22);
+      patch.visible=true;
+    }
+  }
+
   const trunkTex = makeCanvasTexture(128, 512, barkTex, { aniso });
   const frondTexture = makeCanvasTexture(256, 512, frondTex, { aniso, repeat: false });
   const swayCommon = '\nuniform float uTime;';
@@ -1163,6 +1220,7 @@ function create(scene, renderer, opts = {}) {
     }
     updateFoam(safeDt);
     if (camera?.position) dome.position.copy(camera.position);
+    updateWaterObjectReflections(camera,safeTime);
     if (sun) {
       sun.position.set(pp.x + sunDir.x * 60, pp.y + sunDir.y * 60, pp.z + sunDir.z * 60);
       sun.target.position.set(pp.x, pp.y, pp.z); sun.target.updateMatrixWorld();
