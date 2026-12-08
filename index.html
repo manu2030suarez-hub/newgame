@@ -3004,9 +3004,20 @@ function updateFish(dt, time) {
       if (Math.hypot(px, pz) > 85) f.heading += clamp(wrapPI(Math.atan2(px, pz) - f.heading), -1.2 * dt, 1.2 * dt);
     }
     const nx = f.x + Math.sin(f.heading) * speed * dt, nz = f.z + Math.cos(f.heading) * speed * dt;
-    const lim = (f.target || f.flee > 0) ? -.2 : -.34;
-    if (beach.heightAt(nx, nz) > lim) { f.heading += 2.6 * dt + .02; if (!f.target && f.flee <= 0) f.heading = lerp(f.heading, Math.PI + Math.sin(f.phase) * .6, .03); }
-    else { f.x = nx; f.z = nz; }
+    // Los peces evitan la franja de rompiente antes de tocar el fondo: la versión anterior
+    // solo giraba en el sitio, por eso podían quedarse vibrando/atascados en la orilla.
+    const floorAhead = beach.heightAt(nx, nz);
+    const minFishDepth = (f.target || f.flee > 0) ? -.92 : -.68;
+    if (floorAhead > minFishDepth) {
+      if (f.target && floorAhead > -.72) { f.target = null; f.nibble = false; f.bite = false; if (fishTargetObj === f) fishTargetObj = null; }
+      const offshoreHeading = Math.PI + Math.sin(f.phase + time * .23) * .16;
+      f.heading += clamp(wrapPI(offshoreHeading - f.heading), -5.5 * dt, 5.5 * dt);
+      const retreatSpeed = Math.max(speed, 1.25);
+      const rx = f.x + Math.sin(f.heading) * retreatSpeed * dt;
+      const rz = f.z + Math.cos(f.heading) * retreatSpeed * dt;
+      if (beach.heightAt(rx, rz) <= minFishDepth) { f.x = rx; f.z = rz; }
+      else { f.z -= retreatSpeed * dt; }
+    } else { f.x = nx; f.z = nz; }
     // profundidad: junto a la boya sube cerca de la superficie para que se vea
     let yT = f.depth;
     if (f.bite) yT = -.2; else if (f.target && Math.hypot(f.target.x - f.x, f.target.z - f.z) < 3) yT = -.26;
