@@ -633,8 +633,8 @@ function create(scene, renderer, opts = {}) {
   sandMat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vSandWorld;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\\nvSandWorld=(modelMatrix*vec4(position,1.)).xyz;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSandWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSandWorld=(modelMatrix*vec4(position,1.)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vSandWorld;uniform float uTime;
