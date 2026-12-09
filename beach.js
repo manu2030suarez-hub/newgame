@@ -2,6 +2,8 @@
 // Namespace: BeachWorld  ·  Uso:  const beach = BeachWorld.create(scene, renderer, { sun, hemi });
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/libs/meshopt_decoder.module.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 function rockRandSafe(i,s){let x=(i+1)*374761393+(s+7)*668265263;x=Math.imul(x^(x>>>13),1274126177);return ((x^(x>>>16))>>>0)/4294967295;}
@@ -1072,7 +1074,80 @@ function create(scene, renderer, opts = {}) {
   meadowGrass.receiveShadow=false;
   meadowGrass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   meadowGrass.computeBoundingSphere();
+
   jungleGroup.add(meadowGrass);
+
+  // Pequeño complemento de pasto GLB real entre las tarjetas livianas.
+  // Se carga una sola vez y se dibuja con una única InstancedMesh para no
+  // multiplicar llamadas de render ni recuperar el tirón de la versión anterior.
+  const glbGrassLoader = new GLTFLoader();
+  const glbGrassKtx2 = new KTX2Loader();
+  glbGrassKtx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/libs/basis/');
+  glbGrassKtx2.detectSupport(renderer);
+  glbGrassLoader.setKTX2Loader(glbGrassKtx2);
+  glbGrassLoader.setMeshoptDecoder(MeshoptDecoder);
+  const glbGrassUrl = new URL('./plantas/pasto.glb', import.meta.url).href;
+  glbGrassLoader.load(glbGrassUrl, gltf => {
+    let sourceMesh = null;
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse(obj => { if (!sourceMesh && obj.isMesh && obj.geometry) sourceMesh = obj; });
+    if (!sourceMesh) { console.warn('El GLB de pasto no contiene una malla.'); return; }
+
+    const glbGeo = sourceMesh.geometry.clone();
+    glbGeo.applyMatrix4(sourceMesh.matrixWorld);
+    glbGeo.computeBoundingBox();
+    const glbBounds = glbGeo.boundingBox;
+    const glbHeight = Math.max(.001, glbBounds.max.y - glbBounds.min.y);
+    const glbCenter = glbBounds.getCenter(new THREE.Vector3());
+    glbGeo.translate(-glbCenter.x, -glbBounds.min.y, -glbCenter.z);
+
+    const glbMaterial = Array.isArray(sourceMesh.material)
+      ? sourceMesh.material[0].clone()
+      : sourceMesh.material.clone();
+    glbMaterial.side = THREE.DoubleSide;
+    glbMaterial.roughness = Math.max(.85, glbMaterial.roughness ?? 1);
+    glbMaterial.alphaTest = Math.max(.35, glbMaterial.alphaTest ?? .5);
+
+    const glbGrassCount = 220;
+    const glbGrass = new THREE.InstancedMesh(glbGeo, glbMaterial, glbGrassCount);
+    glbGrass.name = 'grass-meadow-glb-accent';
+    const glbRand = mulberry32(91427);
+    const glbPos = new THREE.Vector3(), glbScale = new THREE.Vector3();
+    const glbQuat = new THREE.Quaternion(), glbMatrix = new THREE.Matrix4();
+    let placed = 0, attempts = 0;
+    while (placed < glbGrassCount && attempts < glbGrassCount * 35) {
+      attempts++;
+      const x = grassTestCenter.x + (glbRand() * 2 - 1) * grassRadiusX;
+      const z = grassTestCenter.z + (glbRand() * 2 - 1) * grassRadiusZ;
+      const ex = (x - grassTestCenter.x) / grassRadiusX;
+      const ez = (z - grassTestCenter.z) / grassRadiusZ;
+      if (ex * ex + ez * ez > .96) continue;
+      if (Math.hypot(x - grassTestCenter.x, z - grassTestCenter.z) < 2.8) continue;
+      const slope = Math.hypot(
+        terrainH(x + .7, z) - terrainH(x - .7, z),
+        terrainH(x, z + .7) - terrainH(x, z - .7)
+      );
+      if (slope > 1.9) continue;
+      const normal = terrainNormalAt(x, z);
+      glbQuat.setFromUnitVectors(terrainUp, normal);
+      glbQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, glbRand() * Math.PI * 2));
+      const targetHeight = .58 + glbRand() * .27;
+      const scale = targetHeight / glbHeight;
+      glbPos.set(x, terrainH(x, z) - .018, z);
+      glbScale.setScalar(scale);
+      glbMatrix.compose(glbPos, glbQuat, glbScale);
+      glbGrass.setMatrixAt(placed++, glbMatrix);
+    }
+    glbGrass.count = placed;
+    glbGrass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    glbGrass.castShadow = false;
+    glbGrass.receiveShadow = false;
+    glbGrass.frustumCulled = true;
+    glbGrass.computeBoundingSphere();
+    jungleGroup.add(glbGrass);
+    console.info(`Pradera: ${placed} matas GLB mezcladas con el pasto optimizado.`);
+  }, undefined, error => console.warn('No se pudo cargar el pasto GLB; se mantiene el pasto liviano:', error));
+
 
   let audio = null, muted = false;
   function startAudio(ctx) {
