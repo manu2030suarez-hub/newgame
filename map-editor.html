@@ -21,6 +21,15 @@
 <label>Rotación X / Y / Z (grados)</label><div class="field3"><input id="rx" type="number" step="1" value="0"><input id="ry" type="number" step="1" value="0"><input id="rz" type="number" step="1" value="0"></div>
 <label>Tamaño X / Y / Z</label><div class="field3"><input id="sx" type="number" min=".01" step=".1" value="1"><input id="sy" type="number" min=".01" step=".1" value="1"><input id="sz" type="number" min=".01" step=".1" value="1"></div>
 <button id="applyTransform" class="primary" style="width:100%;margin-top:9px">Aplicar transformación</button>
+<div id="trunkCollisionPanel" style="display:none;margin-top:14px;padding:10px;border:1px solid #647b58;border-radius:9px;background:#17251b">
+<h3 style="margin-top:0">Colisión del tronco</h3>
+<p class="hint">Solo el cilindro bloquea al jugador. Las hojas y ramas quedan libres.</p>
+<button id="detectTrunk" class="primary" style="width:100%">⚙️ Detectar colisión automática</button>
+<label>Radio del tronco (m)</label><input id="trunkRadius" type="number" min=".05" max="3" step=".05" value=".35">
+<label>Altura de colisión (m)</label><input id="trunkHeight" type="number" min=".2" max="20" step=".1" value="3">
+<div class="row" style="margin-top:8px"><button id="confirmTrunkCollision" class="primary">Confirmar colisión</button><button id="clearTrunkCollision">Quitar</button></div>
+<p class="hint" id="trunkCollisionHint">Seleccioná un árbol GLB para configurar su tronco.</p>
+</div>
 <p class="hint">También podés elegir «Colocar / mover objetos» y tocar otro punto del terreno para mover el objeto seleccionado a esa ubicación.</p>
 </aside>
 <section class="workspace"><div id="viewport"></div><div class="toolbar"><button id="frameAll">Centrar vista</button><button id="saveMap" class="primary">GUARDAR MAPA PARA TODOS LOS JUGADORES</button></div><div id="status">Verificando acceso…</div></section>
@@ -72,7 +81,57 @@ new ResizeObserver(resize).observe($('viewport'));
 function setStatus(t){$('status').textContent=t;}
 function raycastTerrain(ev){const r=renderer.domElement.getBoundingClientRect();pointer.set((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1);raycaster.setFromCamera(pointer,camera);return raycaster.intersectObject(terrain,false)[0]||null;}
 function renderObjects(){const list=$('objects');list.innerHTML='';mapData.objects.forEach(o=>{const b=document.createElement('button');b.textContent=(o.name||o.url.split('/').pop())+' · '+o.id;b.classList.toggle('active',selected?.userData.mapId===o.id);b.onclick=()=>selectObject(o.id);list.appendChild(b);});}
-function selectObject(id){selected=mapGroup.children.find(x=>x.userData.mapId===id)||null;const o=mapData.objects.find(x=>x.id===id);if(!o||!selected)return;for(const [k,v] of Object.entries({px:o.x,py:o.y,pz:o.z,rx:THREE.MathUtils.radToDeg(o.rx||0),ry:THREE.MathUtils.radToDeg(o.ry||0),rz:THREE.MathUtils.radToDeg(o.rz||0),sx:o.sx,sy:o.sy,sz:o.sz}))$(k).value=Number(v??1).toFixed(2);renderObjects();setStatus('Seleccionado: '+o.name);}
+function selectObject(id){selected=mapGroup.children.find(x=>x.userData.mapId===id)||null;const o=mapData.objects.find(x=>x.id===id);if(!o||!selected)return;for(const [k,v] of Object.entries({px:o.x,py:o.y,pz:o.z,rx:THREE.MathUtils.radToDeg(o.rx||0),ry:THREE.MathUtils.radToDeg(o.ry||0),rz:THREE.MathUtils.radToDeg(o.rz||0),sx:o.sx,sy:o.sy,sz:o.sz}))$(k).value=Number(v??1).toFixed(2);showTrunkCollisionPanel(o);renderObjects();setStatus('Seleccionado: '+o.name);}
+let trunkCollisionHelper=null;
+function isTreeObject(item){return !!item&&typeof item.url==='string'&&item.url.startsWith('arboles/')&&item.url.endsWith('.glb');}
+function currentMapItem(){return selected?mapData.objects.find(x=>x.id===selected.userData.mapId):null;}
+function showTrunkCollisionPanel(item){
+ const panel=$('trunkCollisionPanel');panel.style.display=isTreeObject(item)?'block':'none';
+ if(!isTreeObject(item)){removeTrunkCollisionHelper();return;}
+ const c=item.trunkCollision;
+ if(c){$('trunkRadius').value=Number(c.radius||.35).toFixed(2);$('trunkHeight').value=Number(c.height||3).toFixed(2);$('trunkCollisionHint').textContent='Colisión guardada en este árbol. Podés ajustarla y volver a confirmar.';}
+ else{$('trunkRadius').value='.35';$('trunkHeight').value='3';$('trunkCollisionHint').textContent='Todavía no hay colisión confirmada. Pulsá Detectar colisión automática.';}
+ drawTrunkCollisionHelper(item.trunkCollision||null);
+}
+function removeTrunkCollisionHelper(){if(trunkCollisionHelper){mapGroup.remove(trunkCollisionHelper);trunkCollisionHelper.geometry.dispose();trunkCollisionHelper.material.dispose();trunkCollisionHelper=null;}}
+function drawTrunkCollisionHelper(c){
+ removeTrunkCollisionHelper();if(!selected||!c)return;
+ const item=currentMapItem();if(!item)return;
+ const radius=Math.max(.05,Number(c.radius)||.35),height=Math.max(.2,Number(c.height)||3);
+ const cyl=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,20,1,true),new THREE.MeshBasicMaterial({color:0x45e58a,transparent:true,opacity:.34,wireframe:false,depthWrite:false}));
+ const local=new THREE.Vector3(Number(c.x)||0,height/2,Number(c.z)||0);selected.updateMatrixWorld(true);selected.localToWorld(local);cyl.position.copy(local);cyl.rotation.y=selected.rotation.y;mapGroup.add(cyl);trunkCollisionHelper=cyl;
+}
+function detectTrunkCollision(){
+ const item=currentMapItem();if(!item||!isTreeObject(item))return setStatus('Seleccioná un árbol de la carpeta arboles/.');
+ selected.updateMatrixWorld(true);
+ const overall=new THREE.Box3().setFromObject(selected),overallSize=overall.getSize(new THREE.Vector3()),base=overall.min.y,treeH=Math.max(.5,overallSize.y);
+ let best=null,bestScore=-Infinity;
+ selected.traverse(mesh=>{
+  if(!mesh.isMesh||!mesh.geometry)return;
+  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+  const box=new THREE.Box3().setFromObject(mesh),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),wide=Math.max(size.x,size.z);
+  if(size.y<treeH*.12||wide<.05||wide>treeH*.34||center.y>base+treeH*.58)return;
+  const score=(size.y/Math.max(.05,wide))*1.4-(center.y-base)/treeH;
+  if(score>bestScore){bestScore=score;best={box,size,center,wide};}
+ });
+ let centerWorld,heightWorld,radiusWorld;
+ if(best){centerWorld=best.center;heightWorld=Math.min(treeH,Math.max(.5,best.size.y));radiusWorld=Math.max(.12,best.wide*.48);}
+ else {heightWorld=treeH*.68;radiusWorld=Math.max(.16,treeH*.035);centerWorld=new THREE.Vector3(selected.position.x,base+heightWorld/2,selected.position.z);}
+ const localCenter=selected.worldToLocal(centerWorld.clone());const sx=Math.max(.01,selected.scale.x),sy=Math.max(.01,selected.scale.y),sz=Math.max(.01,selected.scale.z);
+ item.trunkCollision={x:localCenter.x,y:0,z:localCenter.z,radius:radiusWorld/Math.max(sx,sz),height:heightWorld/sy};
+ $('trunkRadius').value=item.trunkCollision.radius.toFixed(2);$('trunkHeight').value=item.trunkCollision.height.toFixed(2);
+ drawTrunkCollisionHelper(item.trunkCollision);
+ $('trunkCollisionHint').textContent=best?'Tronco detectado en la malla. Revisá el cilindro verde y confirmá.':'No se encontró una malla de tronco separada. Se creó una estimación automática; ajustá el cilindro verde.';
+ setStatus('Colisión detectada. Revisá el cilindro verde antes de confirmar.');
+}
+function confirmTrunkCollision(){
+ const item=currentMapItem();if(!item||!isTreeObject(item))return;
+ const radius=Math.max(.05,Math.min(3,Number($('trunkRadius').value)||.35)),height=Math.max(.2,Math.min(20,Number($('trunkHeight').value)||3));
+ item.trunkCollision={...(item.trunkCollision||{x:0,y:0,z:0}),radius,height};
+ drawTrunkCollisionHelper(item.trunkCollision);$('trunkCollisionHint').textContent='Colisión confirmada en este árbol. Ahora pulsá «GUARDAR MAPA PARA TODOS LOS JUGADORES».';
+ setStatus('Colisión del tronco confirmada. Falta guardar el mapa compartido.');
+}
+function clearTrunkCollision(){const item=currentMapItem();if(!item)return;delete item.trunkCollision;removeTrunkCollisionHelper();$('trunkCollisionHint').textContent='Colisión personalizada quitada. Al guardar, el árbol volverá a usar la colisión general.';setStatus('Colisión personalizada quitada. Guardá el mapa para aplicar el cambio.');}
 function syncObject(o){if(!selected)return;const item=mapData.objects.find(x=>x.id===selected.userData.mapId);if(!item)return;Object.assign(item,{x:o.position.x,y:o.position.y,z:o.position.z,rx:o.rotation.x,ry:o.rotation.y,rz:o.rotation.z,sx:o.scale.x,sy:o.scale.y,sz:o.scale.z});}
 function targetAssetSize(url){const p=url.toLowerCase();if(p.includes('shipwreck'))return 12;if(p.includes('boat'))return 10;if(p.includes('arboles/'))return 8;if(p.includes('plantas/'))return 2.4;if(p.includes('casas/'))return 5;if(/bear|horse|cow|pig|sheep|shark/.test(p))return 2.8;if(p.includes('plane'))return 6;return 4;}
 function makeAssetRoot(gltf,url){const root=new THREE.Group(),model=gltf.scene;model.updateMatrixWorld(true);let bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());const largest=Math.max(size.x,size.y,size.z);if(!Number.isFinite(largest)||largest<0.00001)throw Error('El GLB no contiene geometría visible.');const factor=targetAssetSize(url)/largest;model.scale.multiplyScalar(factor);model.updateMatrixWorld(true);bounds=new THREE.Box3().setFromObject(model);const center=bounds.getCenter(new THREE.Vector3());model.position.x-=center.x;model.position.z-=center.z;model.position.y-=bounds.min.y;model.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});root.add(model);return root;}
@@ -104,6 +163,9 @@ renderer.domElement.addEventListener('pointerdown',pointerDown);renderer.domElem
 $('tool').onchange=()=>{controls.enabled=$('tool').value==='place'&&!previewActive;setStatus($('tool').value==='place'?'Tocá el terreno para colocar el objeto seleccionado.':'Mantené pulsado y arrastrá para modificar la altura del terreno.');};
 $('radius').oninput=()=>$('radiusOut').textContent=$('radius').value+' m';$('strength').oninput=()=>$('strengthOut').textContent=$('strength').value+' m';
 $('asset').onchange=()=>{previewGroup.clear();previewActive=false;previewReady=false;$('addObject').disabled=false;$('addObject').textContent='＋ Colocar objeto previsualizado';loadPreview($('asset').value);setStatus('Preparando '+$('asset').selectedOptions[0].text+'… Hacé un clic en el terreno para colocarlo cuando aparezca la vista previa.');};$('addObject').onclick=()=>{if(previewActive&&previewReady){commitPreview();return;}if(previewActive&&!previewReady){setStatus('El modelo todavía se está cargando. Esperá a que termine.');return;}loadPreview($('asset').value);};$('applyTransform').onclick=applyTransform;
+$('detectTrunk').onclick=detectTrunkCollision;
+$('confirmTrunkCollision').onclick=confirmTrunkCollision;
+$('clearTrunkCollision').onclick=clearTrunkCollision;
 $('deleteObject').onclick=removeSelected;
 $('undo').onclick=()=>{mapData.terrainEdits.pop();buildTerrain();setStatus('Se deshizo el último trazo de terreno.');};
 $('frameAll').onclick=()=>{camera.position.set(175,155,205);controls.target.set(0,8,0);controls.update();};
