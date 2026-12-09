@@ -1176,6 +1176,13 @@ function create(scene, renderer, opts = {}) {
       }
     }
     for (const c of colliders) {
+      if(c.mapTrunk) {
+        if(p.y>=c.bottom-.2 && p.y<c.top-.78) {
+          const dx=p.x-c.x,dz=p.z-c.z,rr=c.r+.35,dd=dx*dx+dz*dz;
+          if(dd<rr*rr){const l=Math.sqrt(dd)||.001;p.x=c.x+dx/l*rr;p.z=c.z+dz/l*rr;}
+        }
+        continue;
+      }
       if(!c.rock) { const dx=p.x-c.x,dz=p.z-c.z,rr=c.r+.35,dd=dx*dx+dz*dz;if(dd<rr*rr){const l=Math.sqrt(dd)||.001;p.x=c.x+dx/l*rr;p.z=c.z+dz/l*rr;} continue; }
       if(sweptRockHit) continue;
       const rx=c.rx||c.r, rz=c.rz||c.r, nx=(p.x-c.x)/rx,nz=(p.z-c.z)/rz,q=nx*nx+nz*nz;
@@ -1246,6 +1253,12 @@ function create(scene, renderer, opts = {}) {
       if (item.url === '__original_palm_v1__') {
         // Solo el tronco bloquea el paso; las hojas no deben crear una colision gigante.
         colliders.push({x:root.position.x,z:root.position.z,r:.27,bottom:root.position.y,top:root.position.y+11,mapObject:true,palm:true,mesh:root});
+      } else if (item.trunkCollision && Number.isFinite(Number(item.trunkCollision.radius)) && Number.isFinite(Number(item.trunkCollision.height))) {
+        // Colisión manual/automática guardada desde el editor: cilindro estrecho en el tronco.
+        const c=item.trunkCollision,local=new THREE.Vector3(Number(c.x)||0,0,Number(c.z)||0);
+        const world=root.localToWorld(local.clone()),radius=Math.max(.05,Number(c.radius)||.35)*Math.max(root.scale.x,root.scale.z);
+        const height=Math.max(.2,Number(c.height)||3)*root.scale.y;
+        colliders.push({x:world.x,z:world.z,r:radius,bottom:root.position.y,top:root.position.y+height,mapObject:true,mapTrunk:true,mesh:root});
       } else {
         const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
         colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
