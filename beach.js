@@ -1244,7 +1244,6 @@ function create(scene, renderer, opts = {}) {
   function update(dt, time, pp, camera, stormIntensity=0) {
     const safeDt = Number.isFinite(dt) ? Math.min(dt, 0.1) : 0.016;
     const safeTime = Number.isFinite(time) ? time : 0;
-    grassTimeUniform.value=safeTime;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
