@@ -1319,8 +1319,18 @@ function create(scene, renderer, opts = {}) {
   // Objetos GLB del mapa compartido: se cargan para todos los jugadores.
   const sharedMapGroup = new THREE.Group(); sharedMapGroup.name = 'shared-map-objects'; scene.add(sharedMapGroup);
   const sharedMapLoader = opts.gltfLoader || new GLTFLoader();
+  function makeSharedPalm(){
+    const root=new THREE.Group(),bark=new THREE.MeshStandardMaterial({color:0x765033,roughness:.95}),leafMats=[0x315d2c,0x477b35,0x6d913e].map(color=>new THREE.MeshStandardMaterial({color,roughness:.9,side:THREE.DoubleSide}));
+    const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.19,.34,7.8,9,5),bark);trunk.position.y=3.9;trunk.rotation.z=-.10;root.add(trunk);
+    const leafGeo=new THREE.SphereGeometry(1,8,6);
+    for(let i=0;i<13;i++){const a=i/13*Math.PI*2,leaf=new THREE.Mesh(leafGeo,leafMats[i%3]);leaf.position.set(Math.cos(a)*1.45,7.15-.42*Math.abs(Math.cos(a*2)),Math.sin(a)*1.45);leaf.scale.set(1.85,.10,.34);leaf.rotation.y=-a;leaf.rotation.z=-.22;root.add(leaf);}
+    root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return root;
+  }
   for (const item of (Array.isArray(opts.mapData?.objects) ? opts.mapData.objects : [])) {
     if (!item || typeof item.url !== 'string') continue;
+    if(item.type==='palm'||item.url==='__palm__'){
+      const root=makeSharedPalm();root.name='shared-map-palm-'+(item.id||'item');root.position.set(Number(item.x)||0,Number(item.y)||0,Number(item.z)||0);root.rotation.set(Number(item.rx)||0,Number(item.ry)||0,Number(item.rz)||0);root.scale.set(Math.max(.01,Number(item.sx)||1),Math.max(.01,Number(item.sy)||1),Math.max(.01,Number(item.sz)||1));sharedMapGroup.add(root);root.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.16,size.z*.16),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});continue;
+    }
     sharedMapLoader.load(item.url, gltf => {
       const root = new THREE.Group(); root.name = 'shared-map-object-' + (item.id || 'item');
       root.add(gltf.scene);
