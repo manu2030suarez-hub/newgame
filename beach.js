@@ -1040,8 +1040,8 @@ function create(scene, renderer, opts = {}) {
   const turf=new THREE.Mesh(turfGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
   turf.name='dense-grass-ground-cover';turf.receiveShadow=true;jungleGroup.add(turf);
 
-  // Menos instancias para que también funcione fluido en equipos modestos.
-  // Mezcla de matas cortas y medias: ninguna supera aproximadamente 0.8 m.
+  // Prado mixto: cobertura baja y tupida con grupos de pasto alto silvestre.
+  // Una sola geometría instanciada mantiene un único draw call para miles de matas.
   const jungleGrassRand=mulberry32(82631),jungleGrassData=[];
   for(let tries=0;jungleGrassData.length<10500&&tries<36000;tries++){
     const x=grassTestCenter.x+(jungleGrassRand()*2-1)*grassRadiusX,z=grassTestCenter.z+(jungleGrassRand()*2-1)*grassRadiusZ;
@@ -1049,11 +1049,13 @@ function create(scene, renderer, opts = {}) {
     if(ex*ex+ez*ez>.985)continue;
     const slope=Math.hypot(terrainH(x+.7,z)-terrainH(x-.7,z),terrainH(x,z+.7)-terrainH(x,z-.7));
     if(slope>1.9)continue;
-    const shortGrass=jungleGrassRand()<.62;
-    jungleGrassData.push({x,z,height:shortGrass?.34+jungleGrassRand()*.13:.52+jungleGrassRand()*.25,yaw:jungleGrassRand()*Math.PI*2,width:.78+jungleGrassRand()*.32});
+    const shortGrass=jungleGrassRand()<.68;
+    const height=shortGrass?.28+jungleGrassRand()*.15:.62+jungleGrassRand()*.33;
+    jungleGrassData.push({x,z,height,yaw:jungleGrassRand()*Math.PI*2,width:.78+jungleGrassRand()*.32,tone:.82+jungleGrassRand()*.34});
   }
   const jungleGrass=new THREE.InstancedMesh(gg,grassMat,jungleGrassData.length);
-  jungleGrass.name='short-and-medium-windy-grass-test';
+  jungleGrass.name='mixed-short-dense-and-tall-wild-windy-grass-test';
+  const grassTint=new THREE.Color();
   jungleGrassData.forEach((p,i)=>{
     const up=terrainNormalAt(p.x,p.z);
     jungleQuat.setFromUnitVectors(terrainUp,up);
@@ -1061,6 +1063,8 @@ function create(scene, renderer, opts = {}) {
     junglePos.set(p.x,terrainH(p.x,p.z)-.035,p.z);
     jungleScale.set(p.width,p.height/.8,p.width);
     jungleMatrix.compose(junglePos,jungleQuat,jungleScale);jungleGrass.setMatrixAt(i,jungleMatrix);
+    grassTint.setRGB(.72*p.tone,.94*p.tone,.66*p.tone);
+    jungleGrass.setColorAt(i,grassTint);
   });
   // El pasto no proyecta ni recibe sombras: evita miles de operaciones de sombra por fotograma.
   // Se conserva el descarte por cámara (frustum culling) para no dibujar el prado entero fuera de vista.
