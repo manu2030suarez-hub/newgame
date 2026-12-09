@@ -486,10 +486,33 @@ async function initializeWorld(){
  const spawnX=20,spawnZ=beach.shoreZ(20)+6.5;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.06,spawnZ);player.rotation.set(0,Math.atan2(12-spawnX,(beach.shoreZ(12)+1.5)-spawnZ),0);yaw=player.rotation.y;pitch=-.12;onGround=true;vy=0;fallMode='none';
- // Palmera de prueba: solo aparece junto al personaje; todavía no se agrega al editor ni al mapa compartido.
- const trialPalmUrl='https://cdn.mint.gg/owned-artifacts/0a2d550bda23727dbfe230ea8859ae7fe8587d850e653f1fe4bcbc9f9b60f25f';
- loader.load(trialPalmUrl,gltf=>{const palm=gltf.scene;palm.name='trial-realistic-palm-near-player';palm.scale.setScalar(4.7);palm.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(palm);const palmX=spawnX+3.8,palmZ=spawnZ-1.2;const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(palmX,palmZ):beach.heightAt(palmX,palmZ);palm.position.set(palmX,ground-bounds.min.y,palmZ);palm.rotation.y=.62;palm.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(palm);console.info('[Palmera de prueba] Modelo realista cargado junto al personaje.');},undefined,error=>console.warn('[Palmera de prueba] No se pudo cargar el modelo externo:',error));
- wildlife.populateIsland?.(6);
+ // Muestra de cinco palmeras realistas: solo en el mapa del juego, no en el editor ni en el mapa compartido.
+ const palmTrials=[
+  {n:1,name:'Areca',url:'https://cdn.mint.gg/owned-artifacts/46b9d0b232f5e3ffcca7efa22f1dc6e5b95d205e4d0fbffbaa6eedb5cc2b7290',scale:4.6},
+  {n:2,name:'Botella',url:'https://cdn.mint.gg/owned-artifacts/8158a6236cdc5d9184341d67b22e37826fc60fc18ffa59f69de4a199463125db',scale:4.6},
+  {n:3,name:'Cocotero',url:'https://cdn.mint.gg/owned-artifacts/8e3682817ae6257ad8068014018cf68763474c16a1012e605f82f0763c232825',scale:4.6},
+  {n:4,name:'Datilera',url:'https://cdn.mint.gg/owned-artifacts/8e1a5dc9fb724340b2c743a7c6e1948060a0244a32d13aa3021a7acf5ddd5f77',scale:4.6},
+  {n:5,name:'Cola de zorro',url:'https://cdn.mint.gg/owned-artifacts/9881e7685349e0af5c7c9d5eb808b0cd4a83cd002b848be4e985b43588c6d857',scale:4.6}
+ ];
+ palmTrials.forEach((trial,index)=>{
+  loader.load(trial.url,gltf=>{
+   const palm=gltf.scene;palm.name='palm-trial-'+trial.n+'-'+trial.name;palm.scale.setScalar(trial.scale);palm.updateMatrixWorld(true);
+   const bounds=new THREE.Box3().setFromObject(palm);
+   const palmX=spawnX+(index-2)*6.2,palmZ=spawnZ-8.5;
+   const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(palmX,palmZ):beach.heightAt(palmX,palmZ);
+   palm.position.set(palmX,ground-bounds.min.y,palmZ);palm.rotation.y=[-.22,.38,-.5,.18,.62][index];
+   palm.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+   scene.add(palm);
+   const labelCanvas=document.createElement('canvas');labelCanvas.width=256;labelCanvas.height=256;
+   const ctx=labelCanvas.getContext('2d');ctx.fillStyle='rgba(12,22,28,.88)';ctx.beginPath();ctx.arc(128,128,104,0,Math.PI*2);ctx.fill();
+   ctx.lineWidth=12;ctx.strokeStyle='#f1d28d';ctx.stroke();
+   ctx.fillStyle='#fff';ctx.font='bold 116px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(trial.n),128,132);
+   const labelTexture=new THREE.CanvasTexture(labelCanvas);labelTexture.colorSpace=THREE.SRGBColorSpace;
+   const marker=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture,transparent:true,depthTest:false}));
+   marker.name='palm-trial-label-'+trial.n;marker.scale.set(1.35,1.35,1);marker.position.set(palmX,bounds.max.y-bounds.min.y+ground+1.0,palmZ);scene.add(marker);
+   console.info('[Palmeras de prueba] Modelo '+trial.n+' ('+trial.name+') cargado.');
+  },undefined,error=>console.warn('[Palmeras de prueba] Falló el modelo '+trial.n+' ('+trial.name+'):',error));
+ }); wildlife.populateIsland?.(6);
  camera.position.set(spawnX+5,spawnY+4.2,spawnZ+7.5);camera.lookAt(12,spawnY+1.1,beach.shoreZ(12)+1.5);$('loading').style.display='none';
 }
 
