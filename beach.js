@@ -146,6 +146,12 @@ function terrainH(x, z) {
   const spurA = Math.max(0, 1 - Math.hypot((x - 42) / 23, (z - 94) / 31));
   const spurB = Math.max(0, 1 - Math.hypot((x - 104) / 26, (z - 55) / 28));
   h += spurA * (7 + 5 * fbm2(x * .06, z * .06)) + spurB * (6 + 4 * fbm2(x * .055 + 8, z * .055));
+  // Borde exterior de la isla: la tierra cae suavemente bajo el nivel del mar
+  // y el ruido añade pequeñas irregularidades para evitar una forma geométrica perfecta.
+  const islandEdgeNoise=(fbm2(x*.035+17,z*.035-9)-.5)*.055;
+  const islandEdge=Math.sqrt((x/250)*(x/250)+((z-42)/195)*((z-42)/195))+islandEdgeNoise;
+  const islandShoreFade=ss(.82,1.0,islandEdge);
+  h=lerp(h,-12,islandShoreFade);
   return h + terrainEditDeltaAt(x,z);
 }
 
@@ -1009,7 +1015,7 @@ function create(scene, renderer, opts = {}) {
 
   // Prado de prueba: pasto alto y tupido, con movimiento suave de viento.
   // Una capa vegetal conformada sigue la topografía y evita que la arena se vea entre hojas.
-  const grassTestCenter={x:94,z:145},grassRadiusX=19,grassRadiusZ=14;
+  const grassTestCenter={x:-130,z:120},grassRadiusX=19,grassRadiusZ=14;
   const turfPositions=[],turfColors=[],turfIndices=[],turfGrid=new Map();
   const turfStep=.72,turfNX=Math.ceil(grassRadiusX*2/turfStep),turfNZ=Math.ceil(grassRadiusZ*2/turfStep),turfRand=mulberry32(73119);
   for(let iz=0;iz<=turfNZ;iz++)for(let ix=0;ix<=turfNX;ix++){

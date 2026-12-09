@@ -483,7 +483,7 @@ async function initializeWorld(){
  // Inicio sobre arena firme, al lado de los restos del naufragio.
  // El jugador comienza en un claro natural de la selva, detrás de la montaña de arena,
  // orientado hacia la playa para descubrir el paisaje caminando desde el bosque.
- const spawnX=94,spawnZ=145;
+ const spawnX=-130,spawnZ=120;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.06,spawnZ);player.rotation.set(0,Math.atan2(12-spawnX,(beach.shoreZ(12)+1.5)-spawnZ),0);yaw=player.rotation.y;pitch=-.12;onGround=true;vy=0;fallMode='none';
  wildlife.populateIsland?.(6);
