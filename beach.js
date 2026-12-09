@@ -8,6 +8,19 @@ function rockRandSafe(i,s){let x=(i+1)*374761393+(s+7)*668265263;x=Math.imul(x^(
 const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
+
+function sharedPalmRandom(seed){let a=seed>>>0;return()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
+function buildSharedOriginalPalm(seed=101){
+ const rnd=sharedPalmRandom(seed),H=7+rnd()*4,lean=.25+rnd()*3.6,bend=rnd()<.5?-1:1,side=(rnd()-.5)*2.4;
+ const p0=new THREE.Vector3(),p1=new THREE.Vector3(bend*lean*(.08+rnd()*.48),H*(.35+rnd()*.3),side*(.15+rnd()*.55)),p2=new THREE.Vector3(bend*lean,H,side);
+ const curve=new THREE.QuadraticBezierCurve3(p0,p1,p2),trunkGeo=new THREE.TubeGeometry(curve,24,.23,9,false);
+ const bark=document.createElement('canvas');bark.width=128;bark.height=512;const bg=bark.getContext('2d');bg.fillStyle='#796047';bg.fillRect(0,0,128,512);for(let i=0;i<230;i++){bg.fillStyle=i%2?'rgba(35,25,18,.16)':'rgba(190,165,125,.13)';bg.fillRect(rnd()*128,0,1+rnd()*2,512);}const barkTex=new THREE.CanvasTexture(bark);barkTex.colorSpace=THREE.SRGBColorSpace;barkTex.wrapS=barkTex.wrapT=THREE.RepeatWrapping;barkTex.repeat.set(1,3);
+ const root=new THREE.Group(),trunk=new THREE.Mesh(trunkGeo,new THREE.MeshStandardMaterial({map:barkTex,roughness:.92}));root.add(trunk);
+ const top=curve.getPoint(1);const leafCols=[0x416d25,0x527d2d,0x345d20,0x668b36];
+ for(let i=0,n=14+Math.floor(rnd()*3);i<n;i++){const a=i/n*Math.PI*2+rnd()*.35,L=3.1+rnd(),rise=.15+rnd()*.45,droop=.55+rnd()*.7,pts=[];for(let j=0;j<=12;j++){const t=j/12;pts.push(new THREE.Vector3(top.x+Math.cos(a)*L*t,top.y+L*(rise*t-droop*t*t),top.z+Math.sin(a)*L*t));}const geo=new THREE.BufferGeometry().setFromPoints(pts),mat=new THREE.LineBasicMaterial({color:leafCols[Math.floor(rnd()*leafCols.length)]});root.add(new THREE.Line(geo,mat));for(let j=1;j<12;j++){const p=pts[j],prev=pts[j-1],next=pts[j+1],tangent=new THREE.Vector3().subVectors(next,prev).normalize(),sideVec=new THREE.Vector3().crossVectors(tangent,new THREE.Vector3(0,1,0)).normalize(),w=.12*(1-j/13),v=[p.clone().addScaledVector(sideVec,w),p.clone().addScaledVector(sideVec,-w)];const blade=new THREE.BufferGeometry().setFromPoints([v[0],p,v[1]]);root.add(new THREE.Mesh(blade,new THREE.MeshStandardMaterial({color:leafCols[Math.floor(rnd()*leafCols.length)],side:THREE.DoubleSide,roughness:.8}));}}
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return root;
+}
+
 function hash2(ix, iz) { let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 function vnoise(x, z) {
   const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
@@ -1222,17 +1235,18 @@ function create(scene, renderer, opts = {}) {
   const sharedMapLoader = opts.gltfLoader || new GLTFLoader();
   for (const item of (Array.isArray(opts.mapData?.objects) ? opts.mapData.objects : [])) {
     if (!item || typeof item.url !== 'string') continue;
-    sharedMapLoader.load(item.url, gltf => {
-      const root = new THREE.Group(); root.name = 'shared-map-object-' + (item.id || 'item');
-      root.add(gltf.scene);
-      root.position.set(Number(item.x)||0, Number(item.y)||0, Number(item.z)||0);
-      root.rotation.set(Number(item.rx)||0, Number(item.ry)||0, Number(item.rz)||0);
+    const attach = root => {
+      root.name='shared-map-object-'+(item.id||'item');
+      root.position.set(Number(item.x)||0,Number(item.y)||0,Number(item.z)||0);
+      root.rotation.set(Number(item.rx)||0,Number(item.ry)||0,Number(item.rz)||0);
       root.scale.set(Math.max(.01,Number(item.sx)||1),Math.max(.01,Number(item.sy)||1),Math.max(.01,Number(item.sz)||1));
       root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-      sharedMapGroup.add(root); root.updateMatrixWorld(true);
-      const bounds = new THREE.Box3().setFromObject(root), size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+      sharedMapGroup.add(root);root.updateMatrixWorld(true);
+      const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
       colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
-    }, undefined, err => console.warn('No se pudo cargar objeto del mapa compartido:', item.url, err));
+    };
+    if(item.url==='__original_palm_v1__'){attach(buildSharedOriginalPalm(item.seed||101));continue;}
+    sharedMapLoader.load(item.url,gltf=>{const root=new THREE.Group();root.add(gltf.scene);attach(root);},undefined,err=>console.warn('No se pudo cargar objeto del mapa compartido:',item.url,err));
   }
   const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
