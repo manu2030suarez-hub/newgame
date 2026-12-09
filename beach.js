@@ -2,6 +2,8 @@
 // Namespace: BeachWorld  ·  Uso:  const beach = BeachWorld.create(scene, renderer, { sun, hemi });
 import * as THREE from 'three';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/libs/meshopt_decoder.module.js';
 
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 function rockRandSafe(i,s){let x=(i+1)*374761393+(s+7)*668265263;x=Math.imul(x^(x>>>13),1274126177);return ((x^(x>>>16))>>>0)/4294967295;}
@@ -1040,10 +1042,11 @@ function create(scene, renderer, opts = {}) {
   const turf=new THREE.Mesh(turfGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
   turf.name='dense-grass-ground-cover';turf.receiveShadow=true;jungleGroup.add(turf);
 
-  // Prado mixto: cobertura baja y tupida con grupos de pasto alto silvestre.
-  // Una sola geometría instanciada mantiene un único draw call para miles de matas.
-  const jungleGrassRand=mulberry32(82631),jungleGrassData=[];
-  for(let tries=0;jungleGrassData.length<10500&&tries<36000;tries++){
+  // Prado mixto con GLB real y LOD: matas GLB cerca, tarjetas ligeras a distancia.
+  // El modelo se descarga una sola vez; miles de copias se dibujan mediante InstancedMesh.
+  const grassTimeUniform={value:0};
+  const jungleGrassRand=mulberry32(82631),jungleGrassNearData=[],jungleGrassFarData=[];
+  for(let tries=0;jungleGrassNearData.length+jungleGrassFarData.length<10500&&tries<36000;tries++){
     const x=grassTestCenter.x+(jungleGrassRand()*2-1)*grassRadiusX,z=grassTestCenter.z+(jungleGrassRand()*2-1)*grassRadiusZ;
     const ex=(x-grassTestCenter.x)/grassRadiusX,ez=(z-grassTestCenter.z)/grassRadiusZ;
     if(ex*ex+ez*ez>.985)continue;
@@ -1051,26 +1054,88 @@ function create(scene, renderer, opts = {}) {
     if(slope>1.9)continue;
     const shortGrass=jungleGrassRand()<.68;
     const height=shortGrass?.28+jungleGrassRand()*.15:.62+jungleGrassRand()*.33;
-    jungleGrassData.push({x,z,height,yaw:jungleGrassRand()*Math.PI*2,width:.78+jungleGrassRand()*.32,tone:.82+jungleGrassRand()*.34});
+    const p={x,z,height,yaw:jungleGrassRand()*Math.PI*2,width:.78+jungleGrassRand()*.32,tone:.82+jungleGrassRand()*.34};
+    // LOD por distancia al punto de prueba: detalle GLB en primer plano y geometría
+    // cruzada muy económica en el anillo exterior, sin duplicar las matas.
+    if(Math.hypot(x-grassTestCenter.x,z-grassTestCenter.z)<10.5)jungleGrassNearData.push(p);
+    else jungleGrassFarData.push(p);
   }
-  const jungleGrass=new THREE.InstancedMesh(gg,grassMat,jungleGrassData.length);
-  jungleGrass.name='mixed-short-dense-and-tall-wild-windy-grass-test';
+  const jungleGrassFar=new THREE.InstancedMesh(gg,grassMat,jungleGrassFarData.length);
+  jungleGrassFar.name='grass-meadow-far-lod';
   const grassTint=new THREE.Color();
-  jungleGrassData.forEach((p,i)=>{
+  jungleGrassFarData.forEach((p,i)=>{
     const up=terrainNormalAt(p.x,p.z);
     jungleQuat.setFromUnitVectors(terrainUp,up);
     jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
     junglePos.set(p.x,terrainH(p.x,p.z)-.035,p.z);
     jungleScale.set(p.width,p.height/.8,p.width);
-    jungleMatrix.compose(junglePos,jungleQuat,jungleScale);jungleGrass.setMatrixAt(i,jungleMatrix);
+    jungleMatrix.compose(junglePos,jungleQuat,jungleScale);jungleGrassFar.setMatrixAt(i,jungleMatrix);
     grassTint.setRGB(.72*p.tone,.94*p.tone,.66*p.tone);
-    jungleGrass.setColorAt(i,grassTint);
+    jungleGrassFar.setColorAt(i,grassTint);
   });
-  // El pasto no proyecta ni recibe sombras: evita miles de operaciones de sombra por fotograma.
-  // Se conserva el descarte por cámara (frustum culling) para no dibujar el prado entero fuera de vista.
-  jungleGrass.castShadow=false;jungleGrass.receiveShadow=false;
-  jungleGrass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  jungleGroup.add(jungleGrass);
+  jungleGrassFar.castShadow=false;jungleGrassFar.receiveShadow=false;
+  jungleGrassFar.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  jungleGroup.add(jungleGrassFar);
+
+  // Configuración del GLB: Meshopt para geometría comprimida y KTX2 para texturas.
+  // El asset es CC0 y se conserva su material original.
+  const grassGLBLoader=new GLTFLoader();
+  const grassKTX2=new KTX2Loader();
+  grassKTX2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/libs/basis/');
+  grassKTX2.detectSupport(renderer);
+  grassGLBLoader.setKTX2Loader(grassKTX2);
+  grassGLBLoader.setMeshoptDecoder(MeshoptDecoder);
+  grassGLBLoader.load(new URL('./plantas/pasto.glb',import.meta.url).href,gltf=>{
+    gltf.scene.updateMatrixWorld(true);
+    const sourceMeshes=[];
+    gltf.scene.traverse(obj=>{if(obj.isMesh&&obj.geometry)sourceMeshes.push(obj);});
+    if(!sourceMeshes.length){console.warn('El GLB pasto.glb no contiene mallas.');grassKTX2.dispose();return;}
+    sourceMeshes.forEach((source,meshIndex)=>{
+      const geometry=source.geometry.clone();
+      geometry.applyMatrix4(source.matrixWorld);
+      geometry.computeBoundingBox();
+      const bounds=geometry.boundingBox;
+      const size=bounds.getSize(new THREE.Vector3());
+      const sourceHeight=Math.max(.001,size.y);
+      const center=bounds.getCenter(new THREE.Vector3());
+      geometry.translate(-center.x,-bounds.min.y,-center.z);
+      geometry.scale(1/sourceHeight,1/sourceHeight,1/sourceHeight);
+      geometry.computeBoundingSphere();
+      const material=Array.isArray(source.material)?source.material[0].clone():source.material.clone();
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.uGrassTime=grassTimeUniform;
+        shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float uGrassTime;');
+        shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+          float grassWindWeight=clamp(position.y,0.,1.);
+          float grassWindPhase=uGrassTime*1.55+instanceMatrix[3].x*.31+instanceMatrix[3].z*.37;
+          transformed.x+=sin(grassWindPhase+position.z*2.0)*.075*grassWindWeight;
+          transformed.z+=cos(grassWindPhase*.83+position.x*1.7)*.035*grassWindWeight;`);
+      };
+      material.needsUpdate=true;
+      const near=new THREE.InstancedMesh(geometry,material,jungleGrassNearData.length);
+      near.name='grass-meadow-glb-near-lod-'+meshIndex;
+      jungleGrassNearData.forEach((p,i)=>{
+        const up=terrainNormalAt(p.x,p.z);
+        jungleQuat.setFromUnitVectors(terrainUp,up);
+        jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
+        junglePos.set(p.x,terrainH(p.x,p.z)-.025,p.z);
+        jungleScale.set(p.width,p.height,p.width);
+        jungleMatrix.compose(junglePos,jungleQuat,jungleScale);
+        near.setMatrixAt(i,jungleMatrix);
+        grassTint.setRGB(.78*p.tone,.96*p.tone,.70*p.tone);
+        near.setColorAt(i,grassTint);
+      });
+      near.castShadow=false;near.receiveShadow=false;
+      near.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+      near.computeBoundingSphere();
+      jungleGroup.add(near);
+    });
+    console.info('Prado GLB: '+jungleGrassNearData.length+' matas cercanas instanciadas; '+jungleGrassFarData.length+' matas lejanas con LOD.');
+    // El GLTFLoader ya copió las texturas al material; liberamos el transcoder.
+    grassKTX2.dispose();
+  },undefined,error=>{
+    console.warn('No se pudo cargar plantas/pasto.glb; se mantiene el LOD ligero:',error);
+  });
 
 
   let audio = null, muted = false;
@@ -1243,6 +1308,7 @@ function create(scene, renderer, opts = {}) {
   function update(dt, time, pp, camera, stormIntensity=0) {
     const safeDt = Number.isFinite(dt) ? Math.min(dt, 0.1) : 0.016;
     const safeTime = Number.isFinite(time) ? time : 0;
+    grassTimeUniform.value=safeTime;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
