@@ -83,7 +83,7 @@ function raycastTerrain(ev){const r=renderer.domElement.getBoundingClientRect();
 function renderObjects(){const list=$('objects');list.innerHTML='';mapData.objects.forEach(o=>{const b=document.createElement('button');b.textContent=(o.name||o.url.split('/').pop())+' · '+o.id;b.classList.toggle('active',selected?.userData.mapId===o.id);b.onclick=()=>selectObject(o.id);list.appendChild(b);});}
 function selectObject(id){selected=mapGroup.children.find(x=>x.userData.mapId===id)||null;const o=mapData.objects.find(x=>x.id===id);if(!o||!selected)return;for(const [k,v] of Object.entries({px:o.x,py:o.y,pz:o.z,rx:THREE.MathUtils.radToDeg(o.rx||0),ry:THREE.MathUtils.radToDeg(o.ry||0),rz:THREE.MathUtils.radToDeg(o.rz||0),sx:o.sx,sy:o.sy,sz:o.sz}))$(k).value=Number(v??1).toFixed(2);showTrunkCollisionPanel(o);renderObjects();setStatus('Seleccionado: '+o.name);}
 let trunkCollisionHelper=null;
-function isTreeObject(item){return !!item&&typeof item.url==='string'&&item.url.startsWith('arboles/')&&item.url.endsWith('.glb');}
+function isTreeObject(item){if(!item||typeof item.url!=='string')return false;const u=item.url.toLowerCase().split(/[?#]/)[0];return u.endsWith('.glb')&&(u.startsWith('arboles/')||u.includes('/arboles/')||/tree|palm|palmera|manzano|alamo|álamo|cipres|ciprés|haya|mangle|abeto|pino|acacia|helecho-arboreo/.test((item.name||'').toLowerCase()));}
 function currentMapItem(){return selected?mapData.objects.find(x=>x.id===selected.userData.mapId):null;}
 function showTrunkCollisionPanel(item){
  const panel=$('trunkCollisionPanel');panel.style.display=isTreeObject(item)?'block':'none';
