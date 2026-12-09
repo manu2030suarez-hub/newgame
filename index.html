@@ -486,6 +486,9 @@ async function initializeWorld(){
  const spawnX=20,spawnZ=beach.shoreZ(20)+6.5;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.06,spawnZ);player.rotation.set(0,Math.atan2(12-spawnX,(beach.shoreZ(12)+1.5)-spawnZ),0);yaw=player.rotation.y;pitch=-.12;onGround=true;vy=0;fallMode='none';
+ // Palmera de prueba: solo aparece junto al personaje; todavía no se agrega al editor ni al mapa compartido.
+ const trialPalmUrl='https://cdn.mint.gg/owned-artifacts/0a2d550bda23727dbfe230ea8859ae7fe8587d850e653f1fe4bcbc9f9b60f25f';
+ loader.load(trialPalmUrl,gltf=>{const palm=gltf.scene;palm.name='trial-realistic-palm-near-player';palm.scale.setScalar(4.7);palm.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(palm);const palmX=spawnX+3.8,palmZ=spawnZ-1.2;const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(palmX,palmZ):beach.heightAt(palmX,palmZ);palm.position.set(palmX,ground-bounds.min.y,palmZ);palm.rotation.y=.62;palm.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(palm);console.info('[Palmera de prueba] Modelo realista cargado junto al personaje.');},undefined,error=>console.warn('[Palmera de prueba] No se pudo cargar el modelo externo:',error));
  wildlife.populateIsland?.(6);
  camera.position.set(spawnX+5,spawnY+4.2,spawnZ+7.5);camera.lookAt(12,spawnY+1.1,beach.shoreZ(12)+1.5);$('loading').style.display='none';
 }
