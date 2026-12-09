@@ -833,7 +833,7 @@ function create(scene, renderer, opts = {}) {
   }
   const nutGeo = new THREE.SphereGeometry(.11, 8, 6);
   const nutMat = new THREE.MeshStandardMaterial({ color: 0x5b4a2a, roughness: .8 });
-  const nuts = new THREE.InstancedMesh(nutGeo, nutMat, placed.length * 4 + 4); nuts.castShadow = true; nuts.frustumCulled = false;
+  const nuts = new THREE.InstancedMesh(nutGeo, nutMat, placed.length * 4); nuts.castShadow = true; nuts.frustumCulled = false;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), nm = new THREE.Matrix4(), tmp = new THREE.Vector3();
   let nutI = 0;
   for (let v = 0; v < NV; v++) {
@@ -856,39 +856,6 @@ function create(scene, renderer, opts = {}) {
     tm.frustumCulled = fm.frustumCulled = false;
     scene.add(tm); scene.add(fm);
     list.forEach((p, i) => harvestPalms.push({ id: harvestPalms.length, x: p.x, z: p.z, tm, fm, instance: i, collider: colliders.find(c => c.x === p.x && c.z === p.z), felled: false }));
-  }
-  // Muestra n.º 6: recupera el diseño original de las primeras palmeras del juego.
-  // Usa buildPalm(101), sus texturas originales de corteza/hojas y el movimiento por shader.
-  {
-    const original = buildPalm(101);
-    const palmX = 20 + 3 * 7.2;
-    const palmZ = shoreZ(20) + 6.5 - 10.5;
-    const ground = terrainH(palmX, palmZ) - .15;
-    const yaw = .12;
-    const q6 = new THREE.Quaternion().setFromUnitVectors(terrainUp, terrainNormalAt(palmX, palmZ));
-    q6.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, yaw));
-    const p6 = new THREE.Vector3(palmX, ground, palmZ), s6 = new THREE.Vector3(1,1,1);
-    const m6 = new THREE.Matrix4().compose(p6, q6, s6);
-    const trunk6 = new THREE.InstancedMesh(original.trunkGeo, trunkMat, 1);
-    const fronds6 = new THREE.InstancedMesh(original.frondGeo, frondMat, 1);
-    trunk6.setMatrixAt(0, m6); fronds6.setMatrixAt(0, m6);
-    trunk6.castShadow = fronds6.castShadow = true;
-    trunk6.receiveShadow = fronds6.receiveShadow = true;
-    trunk6.frustumCulled = fronds6.frustumCulled = false;
-    scene.add(trunk6, fronds6);
-    for (let k=0;k<4;k++) {
-      const a=k/4*Math.PI*2+yaw;
-      const local=new THREE.Vector3(original.top.x+Math.cos(a)*.2,original.top.y-.22-(k%2)*.08,original.top.z+Math.sin(a)*.2);
-      local.applyMatrix4(m6);
-      nuts.setMatrixAt(nutI++,new THREE.Matrix4().makeTranslation(local.x,local.y,local.z));
-    }
-    colliders.push({x:palmX,z:palmZ,r:.32});
-    const label=document.createElement('canvas');label.width=256;label.height=256;
-    const ctx=label.getContext('2d');ctx.fillStyle='rgba(12,22,28,.9)';ctx.beginPath();ctx.arc(128,128,104,0,Math.PI*2);ctx.fill();ctx.lineWidth=12;ctx.strokeStyle='#f1d28d';ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 116px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('6',128,132);
-    const texture=new THREE.CanvasTexture(label);texture.colorSpace=THREE.SRGBColorSpace;
-    const marker=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));
-    marker.scale.set(1.35,1.35,1);marker.position.set(palmX,ground+original.top.y+1.4,palmZ);scene.add(marker);
-    console.info('[Palmera original] Diseño histórico restaurado como muestra 6.');
   }
   nuts.count = nutI; scene.add(nuts);
 
