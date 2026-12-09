@@ -448,65 +448,6 @@ function grassTex(g, w, h) {
   }
 }
 
-function buildPalm(seed) {
-  const rnd = mulberry32(seed);
-  const H = 7.2 + rnd() * 3.3, lean = .9 + rnd() * 2.1, side = (rnd() - .5) * 1.2;
-  const P0 = new THREE.Vector3(0, 0, 0), P1 = new THREE.Vector3(lean * .12, H * .55, side * .3), P2 = new THREE.Vector3(lean, H, side);
-  const bez = (t, o) => { const u = 1 - t; return o.set(u * u * P0.x + 2 * u * t * P1.x + t * t * P2.x, u * u * P0.y + 2 * u * t * P1.y + t * t * P2.y, u * u * P0.z + 2 * u * t * P1.z + t * t * P2.z); };
-  const tang = (t, o) => o.set(2 * (1 - t) * (P1.x - P0.x) + 2 * t * (P2.x - P1.x), 2 * (1 - t) * (P1.y - P0.y) + 2 * t * (P2.y - P1.y), 2 * (1 - t) * (P1.z - P0.z) + 2 * t * (P2.z - P1.z)).normalize();
-
-  const RAD = 10, ROWS = 20, tp = [], tuv = [], ti = [];
-  const c = new THREE.Vector3(), T = new THREE.Vector3(), prev = new THREE.Vector3(), n1 = new THREE.Vector3(), n2 = new THREE.Vector3(), ref = new THREE.Vector3();
-  let acc = 0;
-  for (let r = 0; r <= ROWS; r++) {
-    const t = r / ROWS; bez(t, c); tang(t, T);
-    ref.set(Math.abs(T.z) > .9 ? 1 : 0, 0, Math.abs(T.z) > .9 ? 0 : 1);
-    n1.crossVectors(ref, T).normalize(); n2.crossVectors(T, n1).normalize();
-    const rad = lerp(.30, .165, t) * (1 + .9 * Math.exp(-t * 14)) * (1 + .04 * Math.sin(t * 40));
-    if (r > 0) acc += c.distanceTo(prev); prev.copy(c);
-    for (let j = 0; j <= RAD; j++) {
-      const a = j / RAD * Math.PI * 2, ca = Math.cos(a) * rad, sa = Math.sin(a) * rad;
-      tp.push(c.x + n1.x * ca + n2.x * sa, c.y + n1.y * ca + n2.y * sa, c.z + n1.z * ca + n2.z * sa);
-      tuv.push(j / RAD, acc / 3.0);
-    }
-  }
-  for (let r = 0; r < ROWS; r++) for (let j = 0; j < RAD; j++) {
-    const a = r * (RAD + 1) + j, b = a + RAD + 1;
-    ti.push(a, b, a + 1, a + 1, b, b + 1);
-  }
-  const trunkGeo = new THREE.BufferGeometry();
-  trunkGeo.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
-  trunkGeo.setAttribute('uv', new THREE.Float32BufferAttribute(tuv, 2));
-  trunkGeo.setIndex(ti); trunkGeo.computeVertexNormals();
-
-  const fp = [], fuv = [], fi = [], S = 12, nF = 14 + Math.floor(rnd() * 3);
-  const up = new THREE.Vector3(0, 1, 0), origin = P2.clone().add(new THREE.Vector3(0, .05, 0));
-  for (let f = 0; f < nF; f++) {
-    const ph = f / nF * Math.PI * 2 + rnd() * .35, dx = Math.cos(ph), dz = Math.sin(ph);
-    const L = 3.1 + rnd() * 1.0, rise = f % 3 === 0 ? .15 + rnd() * .25 : .45 + rnd() * .5, droop = .55 + rnd() * .7, W = 1.55 + rnd() * .3;
-    const pts = [];
-    for (let s = 0; s <= S; s++) { const t = s / S; pts.push(new THREE.Vector3(origin.x + dx * L * t, origin.y + L * (rise * t - droop * t * t), origin.z + dz * L * t)); }
-    const base = fp.length / 3;
-    for (let s = 0; s <= S; s++) {
-      const t = s / S, a = pts[Math.max(s - 1, 0)], b = pts[Math.min(s + 1, S)];
-      const tg = new THREE.Vector3().subVectors(b, a).normalize();
-      const sv = new THREE.Vector3().crossVectors(tg, up).normalize();
-      const p = pts[s], drop = W * .30;
-      fp.push(p.x - sv.x * W / 2, p.y - sv.y * W / 2 - drop, p.z - sv.z * W / 2, p.x, p.y, p.z, p.x + sv.x * W / 2, p.y + sv.y * W / 2 - drop, p.z + sv.z * W / 2);
-      fuv.push(0, t, .5, t, 1, t);
-    }
-    for (let s = 0; s < S; s++) {
-      const b = base + s * 3;
-      fi.push(b, b + 3, b + 1, b + 1, b + 3, b + 4, b + 1, b + 4, b + 2, b + 2, b + 4, b + 5);
-    }
-  }
-  const frondGeo = new THREE.BufferGeometry();
-  frondGeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
-  frondGeo.setAttribute('uv', new THREE.Float32BufferAttribute(fuv, 2));
-  frondGeo.setIndex(fi); frondGeo.computeVertexNormals();
-  return { trunkGeo, frondGeo, top: P2.clone() };
-}
-
 // Naufragio principal: modelo GLB liviano con texturas integradas.
 function createShipwreck(scene, opts = {}) {
   const group = new THREE.Group();
@@ -817,47 +758,7 @@ function create(scene, renderer, opts = {}) {
   // Se eliminaron las piedras decorativas de la montaña: las laderas quedan limpias.
 
 
-  const NV = 4, variants = [];
-  for (let v = 0; v < NV; v++) variants.push(buildPalm(101 + v * 17));
-
-  const rnd = mulberry32(2024), placed = [];
-  const TOTAL = 0; // Vegetación retirada: el usuario va a colocar sus propios modelos.
-  for (let tries = 0; placed.length < TOTAL && tries < 4000; tries++) {
-    const x = (rnd() - .5) * 280;
-    const d = 4.5 + Math.pow(rnd(), 1.8) * 30;
-    const z = shoreZ(x) + d;
-    if (Math.hypot(x, z) < 5) continue;
-    if (Math.hypot(x - CAVE_DEFAULT_X, z - (shoreZ(CAVE_DEFAULT_X) + 2.2)) < 26) continue;
-    if (placed.some(p => Math.hypot(p.x - x, p.z - z) < 4.2)) continue;
-    placed.push({ x, z, y: terrainH(x, z) - .15, s: .8 + rnd() * .45, rot: rnd() * Math.PI * 2, v: placed.length % NV });
-  }
-  const nutGeo = new THREE.SphereGeometry(.11, 8, 6);
-  const nutMat = new THREE.MeshStandardMaterial({ color: 0x5b4a2a, roughness: .8 });
-  const nuts = new THREE.InstancedMesh(nutGeo, nutMat, placed.length * 4); nuts.castShadow = true; nuts.frustumCulled = false;
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), nm = new THREE.Matrix4(), tmp = new THREE.Vector3();
-  let nutI = 0;
-  for (let v = 0; v < NV; v++) {
-    const list = placed.filter(p => p.v === v);
-    if (!list.length) continue;
-    const tm = new THREE.InstancedMesh(variants[v].trunkGeo, trunkMat, list.length);
-    const fm = new THREE.InstancedMesh(variants[v].frondGeo, frondMat, list.length);
-    list.forEach((p, i) => {
-      q.setFromUnitVectors(terrainUp, terrainNormalAt(p.x, p.z)); q.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, p.rot)); ps.set(p.x, p.y, p.z); sc.setScalar(p.s);
-      m4.compose(ps, q, sc); tm.setMatrixAt(i, m4); fm.setMatrixAt(i, m4);
-      for (let k = 0; k < 4; k++) {
-        const a = k / 4 * Math.PI * 2 + p.rot;
-        tmp.set(variants[v].top.x + Math.cos(a) * .2, variants[v].top.y - .22 - (k % 2) * .08, variants[v].top.z + Math.sin(a) * .2);
-        nm.makeTranslation(tmp.x, tmp.y, tmp.z);
-        nuts.setMatrixAt(nutI++, new THREE.Matrix4().multiplyMatrices(m4, nm));
-      }
-      colliders.push({ x: p.x, z: p.z, r: .32 * p.s });
-    });
-    tm.castShadow = fm.castShadow = true; tm.receiveShadow = true; fm.receiveShadow = true;
-    tm.frustumCulled = fm.frustumCulled = false;
-    scene.add(tm); scene.add(fm);
-    list.forEach((p, i) => harvestPalms.push({ id: harvestPalms.length, x: p.x, z: p.z, tm, fm, instance: i, collider: colliders.find(c => c.x === p.x && c.z === p.z), felled: false }));
-  }
-  nuts.count = nutI; scene.add(nuts);
+  // Las palmeras se colocan manualmente desde el editor; no se generan en el juego.
 
   const grassTexture = makeCanvasTexture(128, 128, grassTex, { aniso, repeat: false });
   const gg = new THREE.BufferGeometry(), gp = [], gu = [], gi = [];
@@ -991,7 +892,7 @@ function create(scene, renderer, opts = {}) {
     jungleMatrix.compose(junglePos, jungleQuat, jungleScale); fallenLogs.setMatrixAt(k, jungleMatrix);
   }
   fallenLogs.castShadow = true; fallenLogs.receiveShadow = true; fallenLogs.frustumCulled = false;
-  fallenLogs.count = 0; // Retirar troncos y restos vegetales de la franja costera; se conservan las palmeras.
+  fallenLogs.count = 0; // Retirar troncos y restos vegetales de la franja costera.
   jungleGroup.add(fallenLogs);
 
 
