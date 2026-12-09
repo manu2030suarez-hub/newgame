@@ -1007,31 +1007,53 @@ function create(scene, renderer, opts = {}) {
   // Vegetación automática desactivada: colocación manual desde el editor.
   // Vegetación automática desactivada: colocación manual desde el editor.
 
-  // Capa densa de pasto tropical: miles de briznas instanciadas, con viento suave y variación natural.
-  const jungleGrassRand = mulberry32(82631), jungleGrassData = [];
-  for (let tries = 0; jungleGrassData.length < 0 && tries < 52000; tries++) {
-    const x = 18 + jungleGrassRand() * 160;
-    const z = 116 + jungleGrassRand() * 40;
-    const mountainRadius = Math.hypot((x - 76) / 58, (z - 82) / 66);
-    if (mountainRadius < .78) continue;
-    const slope = Math.hypot(terrainH(x + 1, z) - terrainH(x - 1, z), terrainH(x, z + 1) - terrainH(x, z - 1));
-    if (slope > 2.0 || Math.hypot(x - 94, z - 145) < 5.2) continue;
-    if (jungleGrassRand() > .94 + .06 * fbm2(x * .11, z * .11)) continue;
-    jungleGrassData.push({ x, z, scale: .72 + jungleGrassRand() * 1.18, yaw: jungleGrassRand() * Math.PI * 2 });
+  // Prado de prueba: pasto alto y tupido, con movimiento suave de viento.
+  // Una capa vegetal conformada sigue la topografía y evita que la arena se vea entre hojas.
+  const grassTestCenter={x:94,z:145},grassRadiusX=19,grassRadiusZ=14;
+  const turfPositions=[],turfColors=[],turfIndices=[],turfGrid=new Map();
+  const turfStep=.72,turfNX=Math.ceil(grassRadiusX*2/turfStep),turfNZ=Math.ceil(grassRadiusZ*2/turfStep),turfRand=mulberry32(73119);
+  for(let iz=0;iz<=turfNZ;iz++)for(let ix=0;ix<=turfNX;ix++){
+    const x=grassTestCenter.x-grassRadiusX+ix*turfStep,z=grassTestCenter.z-grassRadiusZ+iz*turfStep;
+    const d=Math.hypot((x-grassTestCenter.x)/grassRadiusX,(z-grassTestCenter.z)/grassRadiusZ);
+    if(d>1.035)continue;
+    const idx=turfPositions.length/3;turfGrid.set(iz*(turfNX+1)+ix,idx);
+    turfPositions.push(x,terrainH(x,z)+.018,z);
+    const v=.88+turfRand()*.2;turfColors.push(.035*v,.145*v,.018*v);
   }
-  const jungleGrass = new THREE.InstancedMesh(gg, grassMat, jungleGrassData.length);
-  jungleGrassData.forEach((p, i) => {
-    const up = terrainNormalAt(p.x, p.z);
-    jungleQuat.setFromUnitVectors(terrainUp, up);
-    jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, p.yaw));
-    junglePos.set(p.x, terrainH(p.x, p.z) - .025, p.z);
-    jungleScale.set(p.scale, p.scale, p.scale);
-    jungleMatrix.compose(junglePos, jungleQuat, jungleScale);
-    jungleGrass.setMatrixAt(i, jungleMatrix);
+  for(let iz=0;iz<turfNZ;iz++)for(let ix=0;ix<turfNX;ix++){
+    const a=turfGrid.get(iz*(turfNX+1)+ix),b=turfGrid.get(iz*(turfNX+1)+ix+1),c=turfGrid.get((iz+1)*(turfNX+1)+ix),d=turfGrid.get((iz+1)*(turfNX+1)+ix+1);
+    if(a===undefined||b===undefined||c===undefined||d===undefined)continue;
+    const cx=grassTestCenter.x-grassRadiusX+(ix+.5)*turfStep,cz=grassTestCenter.z-grassRadiusZ+(iz+.5)*turfStep;
+    if(((cx-grassTestCenter.x)/grassRadiusX)**2+((cz-grassTestCenter.z)/grassRadiusZ)**2>1)continue;
+    turfIndices.push(a,c,b,b,c,d);
+  }
+  const turfGeo=new THREE.BufferGeometry();
+  turfGeo.setAttribute('position',new THREE.Float32BufferAttribute(turfPositions,3));
+  turfGeo.setAttribute('color',new THREE.Float32BufferAttribute(turfColors,3));
+  turfGeo.setIndex(turfIndices);turfGeo.computeVertexNormals();
+  const turf=new THREE.Mesh(turfGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
+  turf.name='dense-grass-ground-cover';turf.receiveShadow=true;jungleGroup.add(turf);
+
+  const jungleGrassRand=mulberry32(82631),jungleGrassData=[];
+  for(let tries=0;jungleGrassData.length<30000&&tries<90000;tries++){
+    const x=grassTestCenter.x+(jungleGrassRand()*2-1)*grassRadiusX,z=grassTestCenter.z+(jungleGrassRand()*2-1)*grassRadiusZ;
+    const ex=(x-grassTestCenter.x)/grassRadiusX,ez=(z-grassTestCenter.z)/grassRadiusZ;
+    if(ex*ex+ez*ez>.985)continue;
+    const slope=Math.hypot(terrainH(x+.7,z)-terrainH(x-.7,z),terrainH(x,z+.7)-terrainH(x,z-.7));
+    if(slope>1.9)continue;
+    jungleGrassData.push({x,z,scale:.95+jungleGrassRand()*.72,yaw:jungleGrassRand()*Math.PI*2});
+  }
+  const jungleGrass=new THREE.InstancedMesh(gg,grassMat,jungleGrassData.length);
+  jungleGrass.name='tall-wind-swaying-grass-test';
+  jungleGrassData.forEach((p,i)=>{
+    const up=terrainNormalAt(p.x,p.z);
+    jungleQuat.setFromUnitVectors(terrainUp,up);
+    jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
+    junglePos.set(p.x,terrainH(p.x,p.z)-.035,p.z);
+    jungleScale.set(.82+p.scale*.22,p.scale*1.65,.82+p.scale*.22);
+    jungleMatrix.compose(junglePos,jungleQuat,jungleScale);jungleGrass.setMatrixAt(i,jungleMatrix);
   });
-  jungleGrass.frustumCulled = false;
-  jungleGrass.castShadow = false;
-  jungleGrass.receiveShadow = true;
+  jungleGrass.frustumCulled=false;jungleGrass.castShadow=false;jungleGrass.receiveShadow=true;
   jungleGroup.add(jungleGrass);
 
 
