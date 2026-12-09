@@ -1243,8 +1243,13 @@ function create(scene, renderer, opts = {}) {
       root.scale.set(Math.max(.01,Number(item.sx)||1),Math.max(.01,Number(item.sy)||1),Math.max(.01,Number(item.sz)||1));
       root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
       sharedMapGroup.add(root);root.updateMatrixWorld(true);
-      const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
-      colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
+      if (item.url === '__original_palm_v1__') {
+        // Solo el tronco bloquea el paso; las hojas no deben crear una colision gigante.
+        colliders.push({x:root.position.x,z:root.position.z,r:.27,bottom:root.position.y,top:root.position.y+11,mapObject:true,palm:true,mesh:root});
+      } else {
+        const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
+        colliders.push({x:center.x,z:center.z,r:Math.max(.35,size.x*.5,size.z*.5),rx:Math.max(.35,size.x*.5),rz:Math.max(.35,size.z*.5),bottom:bounds.min.y,top:bounds.max.y,mapObject:true,mesh:root});
+      }
     };
     if(item.url==='__original_palm_v1__'){attach(buildSharedOriginalPalm(item.seed||101));continue;}
     sharedMapLoader.load(item.url,gltf=>{const root=new THREE.Group();root.add(gltf.scene);attach(root);},undefined,err=>console.warn('No se pudo cargar objeto del mapa compartido:',item.url,err));
