@@ -97,9 +97,9 @@ function removeTrunkCollisionHelper(){if(trunkCollisionHelper){mapGroup.remove(t
 function drawTrunkCollisionHelper(c){
  removeTrunkCollisionHelper();if(!selected||!c)return;
  const item=currentMapItem();if(!item)return;
- const radius=Math.max(.05,Number(c.radius)||.35),height=Math.max(.2,Number(c.height)||3);
+ const radius=Math.max(.05,Number(c.radius)||.35)*Math.max(selected.scale.x,selected.scale.z),height=Math.max(.2,Number(c.height)||3)*selected.scale.y;
  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,20,1,true),new THREE.MeshBasicMaterial({color:0x45e58a,transparent:true,opacity:.34,wireframe:false,depthWrite:false}));
- const local=new THREE.Vector3(Number(c.x)||0,height/2,Number(c.z)||0);selected.updateMatrixWorld(true);selected.localToWorld(local);cyl.position.copy(local);cyl.rotation.y=selected.rotation.y;mapGroup.add(cyl);trunkCollisionHelper=cyl;
+ const local=new THREE.Vector3(Number(c.x)||0,(Number(c.height)||3)/2,Number(c.z)||0);selected.updateMatrixWorld(true);selected.localToWorld(local);cyl.position.copy(local);cyl.rotation.y=selected.rotation.y;mapGroup.add(cyl);trunkCollisionHelper=cyl;
 }
 function detectTrunkCollision(){
  const item=currentMapItem();if(!item||!isTreeObject(item))return setStatus('Seleccioná un árbol de la carpeta arboles/.');
