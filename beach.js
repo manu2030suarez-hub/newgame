@@ -1034,26 +1034,32 @@ function create(scene, renderer, opts = {}) {
   const turf=new THREE.Mesh(turfGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
   turf.name='dense-grass-ground-cover';turf.receiveShadow=true;jungleGroup.add(turf);
 
+  // Menos instancias para que también funcione fluido en equipos modestos.
+  // Mezcla de matas cortas y medias: ninguna supera aproximadamente 0.8 m.
   const jungleGrassRand=mulberry32(82631),jungleGrassData=[];
-  for(let tries=0;jungleGrassData.length<30000&&tries<90000;tries++){
+  for(let tries=0;jungleGrassData.length<10500&&tries<36000;tries++){
     const x=grassTestCenter.x+(jungleGrassRand()*2-1)*grassRadiusX,z=grassTestCenter.z+(jungleGrassRand()*2-1)*grassRadiusZ;
     const ex=(x-grassTestCenter.x)/grassRadiusX,ez=(z-grassTestCenter.z)/grassRadiusZ;
     if(ex*ex+ez*ez>.985)continue;
     const slope=Math.hypot(terrainH(x+.7,z)-terrainH(x-.7,z),terrainH(x,z+.7)-terrainH(x,z-.7));
     if(slope>1.9)continue;
-    jungleGrassData.push({x,z,scale:.95+jungleGrassRand()*.72,yaw:jungleGrassRand()*Math.PI*2});
+    const shortGrass=jungleGrassRand()<.62;
+    jungleGrassData.push({x,z,height:shortGrass?.34+jungleGrassRand()*.13:.52+jungleGrassRand()*.25,yaw:jungleGrassRand()*Math.PI*2,width:.78+jungleGrassRand()*.32});
   }
   const jungleGrass=new THREE.InstancedMesh(gg,grassMat,jungleGrassData.length);
-  jungleGrass.name='tall-wind-swaying-grass-test';
+  jungleGrass.name='short-and-medium-windy-grass-test';
   jungleGrassData.forEach((p,i)=>{
     const up=terrainNormalAt(p.x,p.z);
     jungleQuat.setFromUnitVectors(terrainUp,up);
     jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
     junglePos.set(p.x,terrainH(p.x,p.z)-.035,p.z);
-    jungleScale.set(.82+p.scale*.22,p.scale*1.65,.82+p.scale*.22);
+    jungleScale.set(p.width,p.height/.8,p.width);
     jungleMatrix.compose(junglePos,jungleQuat,jungleScale);jungleGrass.setMatrixAt(i,jungleMatrix);
   });
-  jungleGrass.frustumCulled=false;jungleGrass.castShadow=false;jungleGrass.receiveShadow=true;
+  // El pasto no proyecta ni recibe sombras: evita miles de operaciones de sombra por fotograma.
+  // Se conserva el descarte por cámara (frustum culling) para no dibujar el prado entero fuera de vista.
+  jungleGrass.castShadow=false;jungleGrass.receiveShadow=false;
+  jungleGrass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
   jungleGroup.add(jungleGrass);
 
 
