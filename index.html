@@ -486,32 +486,89 @@ async function initializeWorld(){
  const spawnX=20,spawnZ=beach.shoreZ(20)+6.5;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.06,spawnZ);player.rotation.set(0,Math.atan2(12-spawnX,(beach.shoreZ(12)+1.5)-spawnZ),0);yaw=player.rotation.y;pitch=-.12;onGround=true;vy=0;fallMode='none';
- // Muestra de cinco palmeras realistas: solo en el mapa del juego, no en el editor ni en el mapa compartido.
+ // Cinco palmeras originales generadas por geometría procedural. Solo para comparar en el mapa; no toca el editor.
  const palmTrials=[
-  {n:1,name:'Areca',url:'https://cdn.mint.gg/owned-artifacts/46b9d0b232f5e3ffcca7efa22f1dc6e5b95d205e4d0fbffbaa6eedb5cc2b7290',scale:4.6},
-  {n:2,name:'Botella',url:'https://cdn.mint.gg/owned-artifacts/8158a6236cdc5d9184341d67b22e37826fc60fc18ffa59f69de4a199463125db',scale:4.6},
-  {n:3,name:'Cocotero',url:'https://cdn.mint.gg/owned-artifacts/8e3682817ae6257ad8068014018cf68763474c16a1012e605f82f0763c232825',scale:4.6},
-  {n:4,name:'Datilera',url:'https://cdn.mint.gg/owned-artifacts/8e1a5dc9fb724340b2c743a7c6e1948060a0244a32d13aa3021a7acf5ddd5f77',scale:4.6},
-  {n:5,name:'Cola de zorro',url:'https://cdn.mint.gg/owned-artifacts/9881e7685349e0af5c7c9d5eb808b0cd4a83cd002b848be4e985b43588c6d857',scale:4.6}
+  {n:1,name:'Cocotero tropical',type:'coconut',height:9.8,lean:.75,fronds:13,length:5.0,droop:2.3,leaflets:17,green:0x286b36,tip:0x75a94a,coconuts:true},
+  {n:2,name:'Palmera abanico',type:'fan',height:7.6,lean:.22,fronds:9,length:4.3,droop:1.0,leaflets:0,green:0x397b3d,tip:0x8bb85a},
+  {n:3,name:'Datilera',type:'date',height:8.7,lean:.12,fronds:20,length:4.1,droop:1.25,leaflets:21,green:0x527b35,tip:0x9bb45a},
+  {n:4,name:'Cola de zorro',type:'foxtail',height:8.2,lean:.48,fronds:11,length:4.4,droop:1.65,leaflets:29,green:0x267044,tip:0x82b95d},
+  {n:5,name:'Palmera isleña',type:'island',height:10.5,lean:1.05,fronds:15,length:5.5,droop:2.8,leaflets:19,green:0x245c32,tip:0x86a94d}
  ];
- palmTrials.forEach((trial,index)=>{
-  loader.load(trial.url,gltf=>{
-   const palm=gltf.scene;palm.name='palm-trial-'+trial.n+'-'+trial.name;palm.scale.setScalar(trial.scale);palm.updateMatrixWorld(true);
-   const bounds=new THREE.Box3().setFromObject(palm);
-   const palmX=spawnX+(index-2)*6.2,palmZ=spawnZ-8.5;
-   const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(palmX,palmZ):beach.heightAt(palmX,palmZ);
-   palm.position.set(palmX,ground-bounds.min.y,palmZ);palm.rotation.y=[-.22,.38,-.5,.18,.62][index];
-   palm.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-   scene.add(palm);
-   const labelCanvas=document.createElement('canvas');labelCanvas.width=256;labelCanvas.height=256;
-   const ctx=labelCanvas.getContext('2d');ctx.fillStyle='rgba(12,22,28,.88)';ctx.beginPath();ctx.arc(128,128,104,0,Math.PI*2);ctx.fill();
-   ctx.lineWidth=12;ctx.strokeStyle='#f1d28d';ctx.stroke();
-   ctx.fillStyle='#fff';ctx.font='bold 116px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(trial.n),128,132);
-   const labelTexture=new THREE.CanvasTexture(labelCanvas);labelTexture.colorSpace=THREE.SRGBColorSpace;
-   const marker=new THREE.Sprite(new THREE.SpriteMaterial({map:labelTexture,transparent:true,depthTest:false}));
-   marker.name='palm-trial-label-'+trial.n;marker.scale.set(1.35,1.35,1);marker.position.set(palmX,bounds.max.y-bounds.min.y+ground+1.0,palmZ);scene.add(marker);
-   console.info('[Palmeras de prueba] Modelo '+trial.n+' ('+trial.name+') cargado.');
-  },undefined,error=>console.warn('[Palmeras de prueba] Falló el modelo '+trial.n+' ('+trial.name+'):',error));
+ const barkMat=new THREE.MeshStandardMaterial({color:0x806044,roughness:1});
+ const barkLight=new THREE.MeshStandardMaterial({color:0xa17b50,roughness:1});
+ const leafMats=palmTrials.map(t=>[
+  new THREE.MeshStandardMaterial({color:t.green,roughness:.88,side:THREE.DoubleSide}),
+  new THREE.MeshStandardMaterial({color:t.tip,roughness:.9,side:THREE.DoubleSide}),
+  new THREE.MeshStandardMaterial({color:0x183e28,roughness:1})
+ ]);
+ function makePalmFrond(cfg,angle,index,matSet){
+  const g=new THREE.Group(),verts=[],normals=[],indices=[],L=cfg.length,segments=18,side=(v)=>v.clone().applyAxisAngle(new THREE.Vector3(0,1,0),angle);
+  const base=new THREE.Vector3(0,cfg.height,0),dir=new THREE.Vector3(Math.cos(angle),0,Math.sin(angle));
+  const point=t=>base.clone().addScaledVector(dir,L*t).add(new THREE.Vector3(0,-cfg.droop*t*t+Math.sin(t*Math.PI)*.52,0));
+  if(cfg.type==='fan'){
+   const v=[],ix=[],steps=26;
+   for(let k=0;k<=steps;k++){const t=k/steps,p=point(t);for(let q=0;q<=10;q++){const u=q/10-.5;const spread=u*2.25*(.35+.65*t);v.push(p.x-dir.z*u*spread,p.y+Math.sin(t*Math.PI)*Math.max(0,1-Math.abs(u)*1.6)*.72,p.z+dir.x*u*spread);}}
+   for(let k=0;k<steps;k++)for(let q=0;q<10;q++){const a=k*11+q,b=a+11;ix.push(a,b,a+1,b,b+1,a+1);}
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geo.setIndex(ix);geo.computeVertexNormals();
+   g.add(new THREE.Mesh(geo,matSet[index%2])); 
+   const rib=new THREE.Mesh(new THREE.CylinderGeometry(.035,.075,L,7),barkLight);rib.position.copy(base).addScaledVector(dir,L*.5);rib.rotation.z=Math.PI/2;rib.rotation.y=-angle;g.add(rib);
+   return g;
+  }
+  // Nervio central curvado.
+  const spinePts=[];for(let k=0;k<=segments;k++)spinePts.push(point(k/segments));
+  const spine=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(spinePts),32,.045,6,false),barkLight);g.add(spine);
+  // Folíolos estrechos, arqueados y puntiagudos a ambos lados del nervio.
+  for(let k=2;k<cfg.leaflets;k++){
+   const t=k/cfg.leaflets,p=point(t),tangent=point(Math.min(1,t+.025)).sub(point(Math.max(0,t-.025))).normalize();
+   const width=(cfg.type==='foxtail'?.48:.34)*Math.sin(Math.PI*t)**.55;
+   for(const sign of [-1,1]){
+    const sideDir=new THREE.Vector3(-Math.sin(angle),0,Math.cos(angle)).multiplyScalar(sign);
+    const reach=width*(cfg.type==='foxtail'?1.0:.82);
+    const end=p.clone().addScaledVector(sideDir,reach).add(new THREE.Vector3(0,-.24-(cfg.type==='date'?.12:0),0));
+    const mid=p.clone().lerp(end,.53).add(new THREE.Vector3(0,.08,0));
+    const a=p.clone().addScaledVector(tangent,.08),b=mid,c=end;
+    const n=verts.length/3;verts.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);indices.push(n,n+1,n+2);
+   }
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(indices);geo.computeVertexNormals();g.add(new THREE.Mesh(geo,matSet[0]));
+  return g;
+ }
+ function buildTrialPalm(cfg){
+  const root=new THREE.Group();root.name='procedural-palm-'+cfg.n;
+  const radial=18,rings=22,positions=[],idx=[];
+  for(let y=0;y<=rings;y++){const t=y/rings,yy=cfg.height*t,radius=.43*(1-.58*t)+.035,offset=Math.sin(t*Math.PI*.82)*cfg.lean*t;
+   for(let k=0;k<=radial;k++){const a=k/radial*Math.PI*2;positions.push(Math.cos(a)*radius+offset,yy,Math.sin(a)*radius);}
+  }
+  for(let y=0;y<rings;y++)for(let k=0;k<radial;k++){const a=y*(radial+1)+k,b=a+radial+1;idx.push(a,b,a+1,b,b+1,a+1);}
+  const trunkGeo=new THREE.BufferGeometry();trunkGeo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));trunkGeo.setIndex(idx);trunkGeo.computeVertexNormals();
+  const trunk=new THREE.Mesh(trunkGeo,barkMat);trunk.castShadow=true;trunk.receiveShadow=true;root.add(trunk);
+  // Anillos de crecimiento y pequeñas cicatrices alrededor del tronco.
+  for(let k=2;k<27;k++){const t=k/28,rad=.43*(1-.58*t)+.043,offset=Math.sin(t*Math.PI*.82)*cfg.lean*t;
+   const ring=new THREE.Mesh(new THREE.TorusGeometry(rad,.025,5,24),k%3===0?barkLight:barkMat);ring.position.set(offset,cfg.height*t,0);ring.rotation.x=Math.PI/2;root.add(ring);
+  }
+  const matSet=leafMats[cfg.n-1];
+  for(let f=0;f<cfg.fronds;f++){
+   const angle=f/cfg.fronds*Math.PI*2+(cfg.n*.31),frond=makePalmFrond(cfg,angle,f,matSet);
+   frond.rotation.x=(cfg.type==='date'?.12:0)+Math.sin(f*2.1)*.045;root.add(frond);
+  }
+  if(cfg.coconuts){
+   const gold=new THREE.MeshStandardMaterial({color:0x8b5428,roughness:.92}),green=new THREE.MeshStandardMaterial({color:0x547b32,roughness:.9});
+   for(let c=0;c<5;c++){const a=c/5*Math.PI*2,fruit=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10),c%2?gold:green);fruit.scale.set(.82,1.15,.82);fruit.position.set(Math.cos(a)*.48,cfg.height-.65+(c%2)*.16,Math.sin(a)*.48);fruit.castShadow=true;root.add(fruit);}
+  }
+  // Base ligeramente ensanchada, integrada en la arena.
+  const foot=new THREE.Mesh(new THREE.CylinderGeometry(.52,.62,.34,16),barkMat);foot.position.y=.12;root.add(foot);
+  return root;
+ }
+ palmTrials.forEach((cfg,index)=>{
+  const palm=buildTrialPalm(cfg),palmX=spawnX+(index-2)*7.2,palmZ=spawnZ-10.5;
+  const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(palmX,palmZ):beach.heightAt(palmX,palmZ);
+  palm.position.set(palmX,ground,palmZ);palm.rotation.y=[-.3,.25,-.48,.55,.12][index];
+  palm.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});scene.add(palm);
+  const labelCanvas=document.createElement('canvas');labelCanvas.width=256;labelCanvas.height=256;
+  const ctx=labelCanvas.getContext('2d');ctx.fillStyle='rgba(12,22,28,.9)';ctx.beginPath();ctx.arc(128,128,104,0,Math.PI*2);ctx.fill();ctx.lineWidth=12;ctx.strokeStyle='#f1d28d';ctx.stroke();ctx.fillStyle='#fff';ctx.font='bold 116px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(cfg.n),128,132);
+  const tex=new THREE.CanvasTexture(labelCanvas);tex.colorSpace=THREE.SRGBColorSpace;
+  const marker=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));marker.scale.set(1.35,1.35,1);marker.position.set(palmX,ground+cfg.height+1.4,palmZ);scene.add(marker);
+  console.info('[Palmeras originales] Diseño '+cfg.n+': '+cfg.name);
  }); wildlife.populateIsland?.(6);
  camera.position.set(spawnX+5,spawnY+4.2,spawnZ+7.5);camera.lookAt(12,spawnY+1.1,beach.shoreZ(12)+1.5);$('loading').style.display='none';
 }
