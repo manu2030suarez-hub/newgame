@@ -1053,26 +1053,54 @@ function create(scene, renderer, opts = {}) {
     const height=shortGrass?.34+jungleGrassRand()*.13:.52+jungleGrassRand()*.22;
     jungleGrassData.push({x,z,height,yaw:jungleGrassRand()*Math.PI*2,width:.42+jungleGrassRand()*.28,tone:.88+jungleGrassRand()*.22});
   }
-  const meadowGrass=new THREE.InstancedMesh(gg,grassMat,jungleGrassData.length);
-  meadowGrass.name='grass-meadow-optimized';
-  const meadowTint=new THREE.Color();
-  jungleGrassData.forEach((p,i)=>{
-    const up=terrainNormalAt(p.x,p.z);
-    jungleQuat.setFromUnitVectors(terrainUp,up);
-    jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
-    junglePos.set(p.x,terrainH(p.x,p.z)-.025,p.z);
-    jungleScale.set(p.width,p.height/.8,p.width);
-    jungleMatrix.compose(junglePos,jungleQuat,jungleScale);
-    meadowGrass.setMatrixAt(i,jungleMatrix);
-    meadowTint.setRGB(.82*p.tone,.98*p.tone,.76*p.tone);
-    meadowGrass.setColorAt(i,meadowTint);
-  });
-  meadowGrass.castShadow=false;
-  meadowGrass.receiveShadow=false;
-  meadowGrass.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-  meadowGrass.computeBoundingSphere();
 
-  jungleGroup.add(meadowGrass);
+  // LOD por sectores: detalle completo cerca, densidad reducida a media distancia
+  // y ningún pasto lejano. Evita enviar las 11.200 matas a la GPU en cada fotograma.
+  const meadowLodSectors=[];
+  const sectorCols=3,sectorRows=3;
+  const sectorW=grassRadiusX*2/sectorCols,sectorD=grassRadiusZ*2/sectorRows;
+  const sectorBuckets=Array.from({length:sectorCols*sectorRows},()=>({near:[],far:[]}));
+  for(let i=0;i<jungleGrassData.length;i++){
+    const p=jungleGrassData[i];
+    const sx=Math.min(sectorCols-1,Math.floor((p.x-(grassTestCenter.x-grassRadiusX))/sectorW));
+    const sz=Math.min(sectorRows-1,Math.floor((p.z-(grassTestCenter.z-grassRadiusZ))/sectorD));
+    const bucket=sectorBuckets[sz*sectorCols+sx];
+    bucket.near.push(p);
+    if(i%5===0)bucket.far.push(p);
+  }
+  const meadowTint=new THREE.Color();
+  function buildMeadowSector(items, name, scaleFactor=1){
+    if(!items.length)return null;
+    const mesh=new THREE.InstancedMesh(gg,grassMat,items.length);
+    mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=false;
+    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    items.forEach((p,i)=>{
+      const up=terrainNormalAt(p.x,p.z);
+      jungleQuat.setFromUnitVectors(terrainUp,up);
+      jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
+      junglePos.set(p.x,terrainH(p.x,p.z)-.025,p.z);
+      jungleScale.set(p.width*scaleFactor,p.height/.8*scaleFactor,p.width*scaleFactor);
+      jungleMatrix.compose(junglePos,jungleQuat,jungleScale);
+      mesh.setMatrixAt(i,jungleMatrix);
+      meadowTint.setRGB(.82*p.tone,.98*p.tone,.76*p.tone);
+      mesh.setColorAt(i,meadowTint);
+    });
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+  for(let sz=0;sz<sectorRows;sz++)for(let sx=0;sx<sectorCols;sx++){
+    const index=sz*sectorCols+sx,bucket=sectorBuckets[index];
+    const nearMesh=buildMeadowSector(bucket.near,'grass-meadow-near-'+index,1);
+    const farMesh=buildMeadowSector(bucket.far,'grass-meadow-far-'+index,.78);
+    if(nearMesh)jungleGroup.add(nearMesh);
+    if(farMesh){farMesh.visible=false;jungleGroup.add(farMesh);}
+    meadowLodSectors.push({
+      x:grassTestCenter.x-grassRadiusX+(sx+.5)*sectorW,
+      z:grassTestCenter.z-grassRadiusZ+(sz+.5)*sectorD,
+      near:nearMesh,far:farMesh
+    });
+  }
+  let meadowLodTimer=0;
 
   let audio = null, muted = false;
   function startAudio(ctx) {
@@ -1244,6 +1272,19 @@ function create(scene, renderer, opts = {}) {
   function update(dt, time, pp, camera, stormIntensity=0) {
     const safeDt = Number.isFinite(dt) ? Math.min(dt, 0.1) : 0.016;
     const safeTime = Number.isFinite(time) ? time : 0;
+    meadowLodTimer-=safeDt;
+    if(meadowLodTimer<=0){
+      meadowLodTimer=.22;
+      const px=Number.isFinite(pp?.x)?pp.x:camera.position.x;
+      const pz=Number.isFinite(pp?.z)?pp.z:camera.position.z;
+      for(const sector of meadowLodSectors){
+        const dx=px-sector.x,dz=pz-sector.z,d2=dx*dx+dz*dz;
+        const near=d2<42*42;
+        const far=!near&&d2<88*88;
+        if(sector.near)sector.near.visible=near;
+        if(sector.far)sector.far.visible=far;
+      }
+    }
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
