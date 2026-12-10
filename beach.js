@@ -1290,21 +1290,21 @@ function create(scene, renderer, opts = {}) {
   }
 
   // --- PASTO TROPICAL INSTANCIADO: matas orgánicas en parches interiores ---
-  // Una geometría compartida con siete hojas estrechas, cruzadas y curvadas.
+  // Una geometría compartida con nueve hojas estrechas, cruzadas y curvadas.
   const grassTimeUniform = { value: 0 };
   const grassBladePositions = [], grassBladeUvs = [], grassBladeIndices = [];
   for (let blade = 0; blade < 9; blade++) {
     const a = blade * Math.PI * 0.222 + (blade % 4) * 0.31;
     const dx = Math.cos(a), dz = Math.sin(a);
-    const w = .010 + (blade % 5) * .0015;
-    const lean = .10 + (blade % 4) * .045;
+    const w = .0095 + (blade % 5) * .00155;
+    const lean = .085 + (blade % 4) * .052 + Math.sin(blade * 2.17) * .012;
     const base = grassBladePositions.length / 3;
     const rows = [
       { y: 0, width: .72, bend: 0 },
-      { y: .16, width: .58, bend: .035 + (blade % 3) * .018 },
-      { y: .38, width: .31, bend: .085 + (blade % 4) * .022 },
-      { y: .66, width: .105, bend: .16 + (blade % 3) * .035 },
-      { y: 1.0, width: .0015, bend: .25 + (blade % 5) * .035 }
+      { y: .16, width: .60, bend: .025 + (blade % 3) * .020 + Math.sin(blade * 1.7) * .012 },
+      { y: .38, width: .30, bend: .075 + (blade % 4) * .025 + Math.cos(blade * 1.31) * .018 },
+      { y: .66, width: .10, bend: .145 + (blade % 3) * .039 + Math.sin(blade * 2.03) * .022 },
+      { y: 1.0, width: .0015, bend: .225 + (blade % 5) * .038 + Math.cos(blade * 1.83) * .026 }
     ];
     const bladeHeightScale = .58 + ((blade * 11) % 7) * .095;
     for (const row of rows) {
@@ -1348,15 +1348,14 @@ function create(scene, renderer, opts = {}) {
         'transformed.z += cos(windPhase * 0.83 + 1.7) * windStrength * 0.72 * grassTip;',
         'float heightTint = smoothstep(2.0, 20.0, worldPos.y);',
         'vec3 deepOlive = vec3(0.035, 0.070, 0.018);',
-        'vec3 jungleBase = mix(vec3(0.075, 0.125, 0.028), vec3(0.095, 0.155, 0.038), heightTint);',
         'vec3 oliveMid = mix(vec3(0.16, 0.235, 0.065), vec3(0.19, 0.27, 0.075), heightTint);',
         'vec3 sunlitTip = mix(vec3(0.29, 0.39, 0.12), vec3(0.34, 0.43, 0.14), heightTint);',
-        'float baseOcclusion = smoothstep(0.02, 0.58, bladeHeight);',
-        'vec3 lowerColor = mix(vec3(0.012, 0.028, 0.008), deepOlive, smoothstep(0.0, 0.24, bladeHeight));',
-        'vGrassTint = mix(lowerColor, oliveMid, smoothstep(0.28, 0.78, bladeHeight));',
-        'vGrassTint = mix(vGrassTint, sunlitTip, smoothstep(0.72, 1.0, bladeHeight) * 0.72);',
-        'vGrassTint *= 0.84 + instanceNoise * 0.22;',
-        'vGrassTint *= mix(0.48, 1.0, baseOcclusion);'
+        'float baseOcclusion = smoothstep(0.015, 0.66, bladeHeight);',
+        'vec3 lowerColor = mix(vec3(0.008, 0.020, 0.005), deepOlive, smoothstep(0.0, 0.28, bladeHeight));',
+        'vGrassTint = mix(lowerColor, oliveMid, smoothstep(0.24, 0.76, bladeHeight));',
+        'vGrassTint = mix(vGrassTint, sunlitTip, smoothstep(0.76, 1.0, bladeHeight) * 0.58);',
+        'vGrassTint *= 0.88 + instanceNoise * 0.18;',
+        'vGrassTint *= mix(0.40, 1.0, baseOcclusion);'
       ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGrassTint;')
@@ -1389,7 +1388,7 @@ function create(scene, renderer, opts = {}) {
     return y;
   }
 
-  for (let attempt = 0; attempt < 9000 && grassClusterCenters.length < 30; attempt++) {
+  for (let attempt = 0; attempt < 12000 && grassClusterCenters.length < 38; attempt++) {
     const angle = grassRandom() * Math.PI * 2;
     const radius = Math.sqrt(grassRandom());
     const x = grassCenter.x + Math.cos(angle) * radius * grassRadiusX;
@@ -1399,17 +1398,21 @@ function create(scene, renderer, opts = {}) {
     const noise = fbm2(x * .16 + 31.7, z * .16 - 12.4);
     if (noise < .43 || grassRandom() > .94) continue;
     // Centros separados lo suficiente para crear masas amplias con transiciones.
-    if (grassClusterCenters.some(c => Math.hypot(x - c.x, z - c.z) < 1.85)) continue;
+    if (grassClusterCenters.some(c => Math.hypot(x - c.x, z - c.z) < 1.48)) continue;
     const nearbyPalm = harvestPalms.reduce((best, p) => Math.min(best, Math.hypot(x - p.x, z - p.z)), 999);
     const palmBoost = nearbyPalm < 8 ? 1.25 : 1.0;
     grassClusterCenters.push({ x, z, y, radius: (1.55 + grassRandom() * 1.65) * palmBoost });
   }
 
-  for (const cluster of grassClusterCenters) {
-    const tuftCount = Math.floor(58 + grassRandom() * 42);
-    for (let i = 0; i < tuftCount && grassMatrices.length < 2200; i++) {
+  for (let clusterIndex = 0; clusterIndex < grassClusterCenters.length; clusterIndex++) {
+    const cluster = grassClusterCenters[clusterIndex];
+    const clustersLeft = grassClusterCenters.length - clusterIndex;
+    const clusterBudget = Math.ceil((2200 - grassMatrices.length) / clustersLeft);
+    const tuftTarget = Math.floor(clusterBudget * .74);
+    let clusterAdded = 0;
+    for (let i = 0; i < tuftTarget * 2 && clusterAdded < tuftTarget && grassMatrices.length < 2200; i++) {
       const angle = grassRandom() * Math.PI * 2;
-      const distance = Math.sqrt(grassRandom()) * cluster.radius;
+      const distance = Math.pow(grassRandom(), 1.35) * cluster.radius;
       const x = cluster.x + Math.cos(angle) * distance;
       const z = cluster.z + Math.sin(angle) * distance;
       const y = validGrassPoint(x, z);
@@ -1422,13 +1425,14 @@ function create(scene, renderer, opts = {}) {
       grassDummy.scale.set(scale, h, scale);
       grassDummy.updateMatrix();
       grassMatrices.push(grassDummy.matrix.clone());
+      clusterAdded++;
     }
 
-    // Briznas satélite más bajas: transición gradual del centro tupido al suelo.
-    const satelliteCount = Math.floor(24 + grassRandom() * 24);
-    for (let i = 0; i < satelliteCount && grassMatrices.length < 2200; i++) {
+    // Satélites cortos y menos dispersos: conectan el borde del parche con la arena.
+    const satelliteTarget = Math.max(0, clusterBudget - tuftTarget);
+    for (let i = 0; i < satelliteTarget * 3 && clusterAdded < clusterBudget && grassMatrices.length < 2200; i++) {
       const angle = grassRandom() * Math.PI * 2;
-      const distance = cluster.radius * (1.0 + grassRandom() * 1.45);
+      const distance = cluster.radius * (1.0 + Math.pow(grassRandom(), 1.15) * .92);
       const x = cluster.x + Math.cos(angle) * distance;
       const z = cluster.z + Math.sin(angle) * distance;
       const y = validGrassPoint(x, z);
@@ -1441,6 +1445,7 @@ function create(scene, renderer, opts = {}) {
       grassDummy.scale.set(scale, h, scale);
       grassDummy.updateMatrix();
       grassMatrices.push(grassDummy.matrix.clone());
+      clusterAdded++;
     }
 
     // Hojarasca/tierra integrada como una sombra irregular y discreta bajo el núcleo.
