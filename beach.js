@@ -155,15 +155,34 @@ function terrainH(x, z) {
   }
   h += caveHillDeltaH(x, z);
 
-  const mx = 76, mz = 82, dx = (x - mx) / 58, dz = (z - mz) / 66;
-  const radial = Math.sqrt(dx * dx + dz * dz);
-  const mountainMask = 1 - ss(.62, 1.12, radial);
-  const ridge = .82 + .18 * fbm2(x * .035 + 19, z * .035 - 7) + .075 * Math.sin(x * .105 + z * .043);
-  const peak = Math.pow(Math.max(0, 1 - radial), 1.28);
-  h += mountainMask * (3.5 + 31 * peak) * ridge;
-  const spurA = Math.max(0, 1 - Math.hypot((x - 42) / 23, (z - 94) / 31));
-  const spurB = Math.max(0, 1 - Math.hypot((x - 104) / 26, (z - 55) / 28));
-  h += spurA * (7 + 5 * fbm2(x * .06, z * .06)) + spurB * (6 + 4 * fbm2(x * .055 + 8, z * .055));
+  // Relieve general de isla: mesetas anchas y cordones conectados.
+  // Se elimina el antiguo pico central; las cotas altas ocupan sectores extensos
+  // y descienden gradualmente hacia la bahía sur y la terraza de la cascada.
+  const northPlateauQ = Math.hypot((x - 58) / 118, (z - 126) / 92);
+  const northPlateauMask = 1 - ss(.48, 1.22, northPlateauQ);
+  const northPlateauNoise = (fbm2(x * .026 + 13, z * .026 - 6) - .5) * 2.3
+    + .65 * Math.sin(x * .035 + z * .018);
+  h += northPlateauMask * (14.2 + northPlateauNoise);
+
+  // Hombro oriental: conecta la meseta norte con la terraza costera de la cascada.
+  // Su influencia se desvanece antes de llegar a la lámina de agua elevada.
+  const eastShoulderQ = Math.hypot((x - 112) / 112, (z - 56) / 88);
+  const eastShoulderMask = 1 - ss(.46, 1.24, eastShoulderQ);
+  const eastShoulderGate = ss(-1, 28, z);
+  const eastShoulderNoise = (fbm2(x * .031 - 4, z * .031 + 12) - .5) * 1.4;
+  h += eastShoulderGate * eastShoulderMask * (5.0 + eastShoulderNoise);
+
+  // Cordón de acantilados del oeste: una elevación alargada, no una montaña cónica.
+  const westRidgeQ = Math.hypot((x + 185) / 36, (z - 56) / 112);
+  const westRidgeMask = 1 - ss(.46, 1.20, westRidgeQ);
+  const westRidgeNoise = (fbm2(x * .038 + 21, z * .038 + 3) - .5) * 2.0;
+  h += westRidgeMask * (17.0 + westRidgeNoise);
+
+  // Dos lomos bajos y redondeados para dar variedad al suelo de la selva central.
+  const jungleRidgeA = Math.hypot((x + 72) / 92, (z - 76) / 66);
+  const jungleRidgeB = Math.hypot((x - 8) / 86, (z - 142) / 54);
+  h += 5.0 * (1 - ss(.42, 1.22, jungleRidgeA));
+  h += 3.8 * (1 - ss(.48, 1.20, jungleRidgeB));
   // Borde exterior de la isla: la tierra cae suavemente bajo el nivel del mar
   // y el ruido añade pequeñas irregularidades para evitar una forma geométrica perfecta.
   const islandEdgeNoise=(fbm2(x*.035+17,z*.035-9)-.5)*.055;
@@ -608,8 +627,10 @@ function create(scene, renderer, opts = {}) {
     pos.setY(i, h);
     const t = 1.0; // Evita que la arena cambie de tono por parches de color del terreno.
     let r = t, g = t, b = t * .97;
-    const mountainZone = 1 - ss(112, 142, Math.hypot(x - 76, z - 82));
-    const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - mountainZone);
+    const uplandNorth = 1 - ss(105, 150, Math.hypot((x - 58) * .92, (z - 126) * .90));
+    const uplandWest = 1 - ss(42, 78, Math.hypot((x + 185) * .92, (z - 56) * .88));
+    const uplandZone = Math.max(uplandNorth, uplandWest);
+    const veg = ss(55, 110, d) * ss(.35, .6, fbm2(x * .02 - 30, z * .02 + 8)) * (1 - uplandZone);
     r *= 1 - .28 * veg; g *= 1 - .10 * veg; b *= 1 - .45 * veg;
     // La montaña conserva la misma arena que la playa; no se mezcla con el material gris de roca.
     // Los granitos y fragmentos minerales se generan en el shader de arena a escala mundial.
