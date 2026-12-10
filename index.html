@@ -661,6 +661,27 @@ function collectMapMarkers(){
   if(mapMarker)add(mapMarker.x,mapMarker.z,'📍','Marcador');
   return out;
 }
+function teleportPlayerToWorld(x,z){
+  if(!beach||!Number.isFinite(x)||!Number.isFinite(z))return false;
+  x=clamp(x,-150,150);z=clamp(z,-420,150);
+  const ground=beach.surfaceHeightAt?beach.surfaceHeightAt(x,z):beach.heightAt(x,z);
+  if(!Number.isFinite(ground))return false;
+  player.position.set(x,ground+.16,z);
+  vy=0;onGround=true;fallMode='none';jumpState='ground';jumpT=0;
+  if(document.pointerLockElement===renderer.domElement)document.exitPointerLock();
+  setStatus('Teletransporte: X '+x.toFixed(1)+' · Z '+z.toFixed(1));
+  drawIslandMap();
+  return true;
+}
+function teleportFromGameClick(e){
+  const r=renderer.domElement.getBoundingClientRect();
+  buildMouse.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  buildRaycaster.setFromCamera(buildMouse,camera);
+  const hit=buildRaycaster.intersectObject(beach.terrain,false)[0];
+  if(hit&&hit.distance<500){pTeleportUsed=true;return teleportPlayerToWorld(hit.point.x,hit.point.z);}
+  setStatus('Haz clic sobre el terreno para teletransportarte.');
+  return false;
+}
 function drawIslandMap(){
   if(!beach)return;
   buildMapTerrain();
@@ -691,6 +712,7 @@ function drawIslandMap(){
 }
 drawIslandMap();
 mapCanvas.addEventListener('mousedown',e=>{
+  if(e.button===0&&keys.KeyP){e.preventDefault();const r=mapCanvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width*mapCanvas.width-mapCanvas.width/2,v=(e.clientY-r.top)/r.height*mapCanvas.height-mapCanvas.height/2;const cs=Math.cos(yaw),sn=Math.sin(yaw),scale=Math.min(mapCanvas.width,mapCanvas.height)/150;pTeleportUsed=true;teleportPlayerToWorld(player.position.x+(u*cs-v*sn)/scale,player.position.z+(-u*sn-v*cs)/scale);return;}
   if(e.button!==1)return;e.preventDefault();
   const r=mapCanvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width*mapCanvas.width-mapCanvas.width/2,v=(e.clientY-r.top)/r.height*mapCanvas.height-mapCanvas.height/2;
   const cs=Math.cos(yaw),sn=Math.sin(yaw),scale=Math.min(mapCanvas.width,mapCanvas.height)/150;
@@ -3517,6 +3539,7 @@ document.addEventListener('mousemove', e => {
 });
 addEventListener('wheel', e => { e.preventDefault(); if(aimingThrowable&&heldSlot()&&!buildMode){throwPower=clamp(throwPower-Math.sign(e.deltaY)*.1,.3,1);return;} if(buildMode)cycleBuildPiece(e.deltaY>0?1:-1); else cycleTool(e.deltaY>0?1:-1); }, { passive: false });
 renderer.domElement.addEventListener('mousedown', e => {
+  if(keys.KeyP&&e.button===0){e.preventDefault();teleportFromGameClick(e);return;}
   if(handChoiceOpen()&&(e.button===0||e.button===2)){e.preventDefault();resolveHandChoice(e.button===0?'L':'R');return;}
   const locked=document.pointerLockElement===renderer.domElement;
   if(e.button===2){   // CLIC DERECHO (mantener) = apuntar
@@ -3581,8 +3604,10 @@ function toggleSit() {
   sitting = true; aimingThrowable = false; sitSide = Math.random() < .5 ? 1 : -1;
   setStatus('Te sientas en la arena. Pulsa H, Espacio o muévete para levantarte. (Ctrl izquierdo: agacharse)');
 }
+let pTeleportUsed=false;
 document.addEventListener('keydown', e => {
   keys[e.code] = true;
+  if(e.code==='KeyP'&&!e.repeat){pTeleportUsed=false;if(document.pointerLockElement===renderer.domElement)document.exitPointerLock();}
   if(e.key === '<' || (e.code === 'Comma' && e.shiftKey) || (e.code === 'IntlBackslash' && e.key === '<')){keys.Dive=true;e.preventDefault();}
 
   if (e.code === 'KeyH' && !e.repeat && activeTool !== 'torch') { toggleSit(); return; }
@@ -3598,7 +3623,6 @@ document.addEventListener('keydown', e => {
   if (e.code === 'KeyV') toggleCamera();
   if (e.code === 'KeyE') { if(bowlPlacementMode){dropStoneBowl();return;} if(wildlife?.isMounted?.()){wildlife.interact();return;} const nearbyBowl=stoneBowlGround.find(g=>Math.hypot(g.position.x-player.position.x,g.position.z-player.position.z)<2.1);if(nearbyBowl&&!stoneBowlHeld){pickStoneBowl(nearbyBowl);return;} const carcass=(wildlife?.animals||[]).find(a=>a.dead&&!a.harvested&&Math.hypot(a.root.position.x-player.position.x,a.root.position.z-player.position.z)<2.5);if(carcass&&tools.knife){wildlife.interact();return;}if(carcass&&!tools.knife){resourceHoldConsumed=true;resourceHoldTimer=setTimeout(()=>{if(keys.KeyE)wildlife.startDraggingCarcass?.();},360);setStatus('Mantén E para arrastrar el cuerpo. Fabrica un cuchillo para cortar su carne.');return;} const nearbyCow=(wildlife?.animals||[]).find(a=>!a.dead&&a.s.id==='cow'&&Math.hypot(a.root.position.x-player.position.x,a.root.position.z-player.position.z)<3.0);if(nearbyCow){wildlife.interact();return;} resourceHoldConsumed=false; if(wildlife?.animals?.some(a=>a.s.id==='horse'&&!a.dead&&Math.hypot(a.root.position.x-player.position.x,a.root.position.z-player.position.z)<3.25)){if(wildlife.interact())return;} const gb=nearestHarvestableGull(); if(gb && (!nearbyResource || Math.hypot(gb.b.position.x-player.position.x,gb.b.position.z-player.position.z)<Math.hypot(nearbyResource.position.x-player.position.x,nearbyResource.position.z-player.position.z))){collectNearby();resourceHoldConsumed=true;} else if(nearbyResource && !wildlife.isCrateNearby() && !nearestDoor()){resourceHoldTimer=setTimeout(()=>{if(keys.KeyE&&nearbyResource){holdNearbyResource(nearbyResource);resourceHoldConsumed=true;}},360);} else if (!wildlife.interact()) collectNearby(); }
   if (e.code === 'KeyC') { if(!drinkMilk()) consumeCoconut(); }
-  if (e.code === 'KeyP') toggleFishing();
   if (e.code === 'KeyK') {if(stoneBowlHeld)beginBowlPlacement();else startCookingFish();}
   if (e.code === 'KeyJ') dropRawMeat();
   if (e.code === 'KeyM') { backpackHoldAt=performance.now(); backpackWasLong=false; setTimeout(()=>{if(keys.KeyM){backpackWasLong=true;setBackpackVisible($('inventory').classList.contains('inventory-hidden'));}},320); }
@@ -3620,7 +3644,9 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' && sitting) { sitting = false; return; }
   if (e.code === 'Space' && loaded && !swimming && !wildlife?.isMounted?.() && fallMode==='none' && onGround && sitBlend < .3 && (jumpState === 'ground' || jumpState === 'land')) { jumpState = 'prep'; jumpT = 0; }
 });
-document.addEventListener('keyup', e => { keys[e.code]=false; if(e.key === '<' || e.code === 'Comma' || (e.code === 'IntlBackslash' && keys.Dive))keys.Dive=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
+document.addEventListener('keyup', e => {
+  if(e.code==='KeyP'){if(!pTeleportUsed)toggleFishing();pTeleportUsed=false;}
+ keys[e.code]=false; if(e.key === '<' || e.code === 'Comma' || (e.code === 'IntlBackslash' && keys.Dive))keys.Dive=false; if(e.code==='KeyE'){wildlife?.stopDraggingCarcass?.();if(resourceHoldTimer){clearTimeout(resourceHoldTimer);resourceHoldTimer=null;}if(!resourceHoldConsumed&&nearbyResource&&!wildlife.isCrateNearby()&&!nearestDoor())storeNearbyResource(nearbyResource);} if(e.code==='KeyM'){const held=performance.now()-backpackHoldAt;if(held<320&&!backpackWasLong)eatFish();} });
 setBackpackVisible(false); // La mochila comienza cerrada al iniciar una partida.
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
