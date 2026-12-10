@@ -605,7 +605,7 @@ const mapCanvas=$('islandMap'), mapCtx=mapCanvas.getContext('2d');
 const MAP={minX:-250,maxX:250,minZ:-155,maxZ:245};
 const mapPlayerWorld=new THREE.Vector3();
 let mapTerrainCanvas=null, mapTerrainReady=false;
-const mapBaseScale=mapCanvas.width/(MAP.maxX-MAP.minX);
+const mapBaseScale=1; // 500 píxeles para 500 metros en el mapa base
 function buildMapTerrain(){
   if(!beach||mapTerrainReady)return;
   const cv=document.createElement('canvas');cv.width=500;cv.height=400;
@@ -694,7 +694,7 @@ function drawIslandMap(){
 drawIslandMap();
 mapCanvas.addEventListener('mousedown',e=>{
   if(e.button!==1)return;e.preventDefault();
-  const r=mapCanvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width*mapCanvas.width-w/2,v=(e.clientY-r.top)/r.height*mapCanvas.height-h/2;
+  const r=mapCanvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width*mapCanvas.width-mapCanvas.width/2,v=(e.clientY-r.top)/r.height*mapCanvas.height-mapCanvas.height/2;
   const cs=Math.cos(yaw),sn=Math.sin(yaw),scale=Math.min(mapCanvas.width,mapCanvas.height)/150;
   mapMarker={x:player.position.x+(u*cs-v*sn)/scale,z:player.position.z+(-u*sn-v*cs)/scale};
   setStatus('Marcador colocado en el minimapa.');drawIslandMap();
