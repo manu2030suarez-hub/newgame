@@ -175,6 +175,11 @@ function terrainH(x, z) {
   const fallsShelf = 1 - ss(.58, 1.34, fallsQ);
   const fallsUndulation = (fbm2(x * .055 + 8.4, z * .055 - 2.7) - .5) * .8;
   h += Math.max(0, 9.6 + fallsUndulation) * fallsShelf;
+  // Cuenco y canal excavados en la meseta para que el agua quede apoyada en el terreno.
+  const fallsBasinQ = Math.hypot((x - fallsX) / 5.8, (z - (fallsZ + .6)) / 6.4);
+  h -= 1.75 * (1 - ss(.62, 1.12, fallsBasinQ));
+  const fallsChannelQ = Math.hypot((x - fallsX) / 2.8, (z - (fallsZ - 4.2)) / 5.4);
+  h -= 1.35 * (1 - ss(.72, 1.18, fallsChannelQ));
 
   return h + terrainEditDeltaAt(x,z);
 }
