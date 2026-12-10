@@ -851,25 +851,6 @@ function create(scene, renderer, opts = {}) {
     colliders.push({x:stone.position.x,z:stone.position.z,r:.27,rx:.28,rz:.28,bottom:campY,top:campY+.35,biomeProp:true});
   }
 
-  // Acantilado occidental: afloramientos rocosos escalonados y un mirador sencillo.
-  const cliffRand=mulberry32(88913);
-  const lookoutX=-123,lookoutZ=72,lookoutY=terrainH(lookoutX,lookoutZ);
-  for(let i=0;i<15;i++){
-    const x=-139+cliffRand()*25,z=28+cliffRand()*82;
-    const slope=Math.hypot(terrainH(x+1,z)-terrainH(x-1,z),terrainH(x,z+1)-terrainH(x,z-1));
-    if(slope>3.2)continue;
-    const sx=1.4+cliffRand()*2.4,sy=1.0+cliffRand()*2.1,sz=1.5+cliffRand()*2.5;
-    const rock=new THREE.Mesh(rockGeo,rockMat);
-    rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
-    rock.rotation.set((cliffRand()-.5)*.3,cliffRand()*Math.PI*2,(cliffRand()-.5)*.25);
-    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
-    colliders.push({x,z,r:Math.max(.7,Math.min(sx,sz)*.62),rx:sx*.78,rz:sz*.78,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
-  }
-  const lookoutStone=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,.42,7),wetRockMat);
-  lookoutStone.position.set(lookoutX,lookoutY+.21,lookoutZ);lookoutStone.castShadow=true;lookoutStone.receiveShadow=true;
-  biomeGroup.add(lookoutStone);
-  colliders.push({x:lookoutX,z:lookoutZ,r:1.45,rx:1.55,rz:1.55,bottom:lookoutY,top:lookoutY+.5,biomeProp:true});
-
   // Meseta alta: pequeño conjunto de ruinas antiguas, de piedra erosionada.
   const ruinGroup=new THREE.Group();ruinGroup.name='ancient-ruins-high-plateau';
   ruinGroup.userData.mapIcon='🏛️';ruinGroup.userData.mapLabel='Ruinas';
@@ -898,32 +879,10 @@ function create(scene, renderer, opts = {}) {
 
   // --- REFUERZO VISUAL DE LOS CUATRO BIOMAS ---
   // Geometría ligera: sin palmeras ni árboles altos automáticos.
-  const shoreRockMat2=new THREE.MeshStandardMaterial({color:0x77766c,roughness:.98});
   const oldWoodMat2=new THREE.MeshStandardMaterial({color:0x60432f,roughness:.96});
   const leafMatA=new THREE.MeshStandardMaterial({color:0x294f2c,roughness:.96,side:THREE.DoubleSide});
   const leafMatB=new THREE.MeshStandardMaterial({color:0x47753a,roughness:.96,side:THREE.DoubleSide});
   const leafMatC=new THREE.MeshStandardMaterial({color:0x718b49,roughness:.98,side:THREE.DoubleSide});
-
-  // ACANTILADOS: grandes bloques de roca escalonados que coronan el cordón occidental.
-  const cliffBoostRand=mulberry32(551903);
-  for(let n=0;n<42;n++){
-    const t=n/41,x=-143+cliffBoostRand()*30,z=18+t*98+(cliffBoostRand()-.5)*13;
-    const ground=terrainH(x,z),sx=2.2+cliffBoostRand()*3.2,sy=2.4+cliffBoostRand()*4.8,sz=2.4+cliffBoostRand()*3.7;
-    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),shoreRockMat2);
-    rock.position.set(x,ground+sy*.22,z);rock.scale.set(sx,sy,sz);rock.rotation.set((cliffBoostRand()-.5)*.24,cliffBoostRand()*Math.PI*2,(cliffBoostRand()-.5)*.2);
-    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
-    colliders.push({x,z,r:Math.max(1.1,Math.min(sx,sz)*.62),rx:sx*.76,rz:sz*.76,bottom:ground-sy*.3,top:ground+sy*1.3,rock:true,biomeProp:true,mesh:rock});
-  }
-  const lookoutY2=terrainH(-123,72),lookoutDeck=new THREE.Mesh(new THREE.CylinderGeometry(5.8,6.3,.65,10),shoreRockMat2);
-  lookoutDeck.position.set(-123,lookoutY2+.34,72);lookoutDeck.castShadow=true;lookoutDeck.receiveShadow=true;biomeGroup.add(lookoutDeck);
-  for(let n=0;n<9;n++){
-    const a=n/8*Math.PI*1.25-Math.PI*.62,x=-123+Math.cos(a)*5.1,z=72+Math.sin(a)*5.1;
-    const post=new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,1.2,6),oldWoodMat2);
-    post.position.set(x,lookoutY2+1.05,z);post.castShadow=true;biomeGroup.add(post);
-    colliders.push({x,z,r:.24,rx:.25,rz:.25,bottom:lookoutY2+.4,top:lookoutY2+1.7,biomeProp:true});
-  }
-  const lookoutBoard=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.05,.16),oldWoodMat2);
-  lookoutBoard.position.set(-123,lookoutY2+2,77.1);lookoutBoard.castShadow=true;biomeGroup.add(lookoutBoard);
 
   // RUINAS: recinto arqueológico mayor, seis columnas, muros derruidos y arco.
   const ruinBoost=new THREE.Group();ruinBoost.name='expanded-ancient-ruins';biomeGroup.add(ruinBoost);
