@@ -121,7 +121,7 @@ function waterfallTerrainDeltaAt(x,z){
   const channelAlong=(1-ss(-7.0,-4.8,z))*ss(-20.8,-18.7,z);
   const channel=-4.8*(1-ss(.72,1.18,channelQ))*channelAlong;
   const basinQ=Math.hypot((x-76)/5.8,(z+23.0)/4.3);
-  const basin=-.9*(1-ss(.70,1.14,basinQ));
+  const basin=-8.2*(1-ss(.70,1.14,basinQ));
   const outletAlong=(1-ss(-36.5,-33.5,z))*ss(-25.0,-22.0,z);
   const outletQ=Math.abs(x-76)/3.0;
   const outlet=-.45*(1-ss(.68,1.16,outletQ))*outletAlong;
@@ -808,11 +808,11 @@ function create(scene, renderer, opts = {}) {
   inletShape.bezierCurveTo(65,9.0,67,16.0,72,18.2);
   inletShape.bezierCurveTo(77,20.0,84,17.0,85,11.0);
   inletShape.bezierCurveTo(86,7.0,83,3.0,81,0.5);
-  inletShape.bezierCurveTo(79,-2.0,79,-7.0,80,-11.0);
-  inletShape.lineTo(79,-20.25);
-  inletShape.lineTo(73,-20.25);
-  inletShape.lineTo(72,-11.0);
-  inletShape.bezierCurveTo(72,-6.0,73,-2.0,71,1.0);
+  inletShape.bezierCurveTo(79,2.0,79,7.0,80,11.0);
+  inletShape.lineTo(79,20.25);
+  inletShape.lineTo(73,20.25);
+  inletShape.lineTo(72,11.0);
+  inletShape.bezierCurveTo(72,7.0,73,3.0,71,1.0);
   inletShape.bezierCurveTo(69,2.5,68,3.5,69,5.0);
   // ShapeGeometry usa X/Y; al rotarla -90°, su Y pasa a Z negativo.
   const inletGeo=new THREE.ShapeGeometry(inletShape,64);
@@ -824,6 +824,21 @@ function create(scene, renderer, opts = {}) {
   raisedSea.position.set(0,seaLevelTop,0);
   raisedSea.renderOrder=3;raisedSea.frustumCulled=false;
   waterfallGroup.add(raisedSea);
+
+  // Salida baja que conecta la poza con el océano normal, a nivel del mar.
+  const outletShape=new THREE.Shape();
+  outletShape.moveTo(73.8,24.0);
+  outletShape.bezierCurveTo(73.0,27.0,73.0,32.0,73.2,36.0);
+  outletShape.lineTo(78.8,36.0);
+  outletShape.bezierCurveTo(79.0,32.0,79.0,27.0,78.2,24.0);
+  outletShape.closePath();
+  const outletGeo=new THREE.ShapeGeometry(outletShape,24);
+  outletGeo.rotateX(-Math.PI/2);
+  const outletSea=new THREE.Mesh(outletGeo,waterMat);
+  outletSea.name='waterfall-outlet-to-ocean';
+  outletSea.position.set(0,.035,0);
+  outletSea.renderOrder=3;outletSea.frustumCulled=false;
+  waterfallGroup.add(outletSea);
 
   // Labio húmedo y espuma en el punto exacto donde el mar abandona la terraza.
   const lipFoam=new THREE.Mesh(new THREE.TorusGeometry(3.5,.095,7,64),
