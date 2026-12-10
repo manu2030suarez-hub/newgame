@@ -116,12 +116,12 @@ function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){cons
 // Depresión suave para la poza y un pequeño cauce que recibe la caída.
 // Se calcula dentro de terrainH para que también coincida con la colisión del jugador.
 function waterfallTerrainDeltaAt(x,z){
-  // Poza y cauce excavados en la ladera, a pocos metros del lateral de la cueva.
-  const basinQ=Math.hypot((x+59)/7.2,(z+28.3)/5.6);
-  const basin=-1.15*(1-ss(.72,1.12,basinQ));
-  const along=(1-ss(-23.0,-20.0,z))*ss(-30.5,-26.5,z);
-  const channelQ=Math.abs(x+59)/3.25;
-  const channel=-3.6*(1-ss(.68,1.12,channelQ))*along;
+  // Cauce excavado en la ladera lateral de la cueva; termina en una poza abierta.
+  const basinQ=Math.hypot((x+40)/7.2,(z+51.5)/5.6);
+  const basin=-.85*(1-ss(.72,1.12,basinQ));
+  const along=(1-ss(-44.0,-41.5,z))*ss(-50.5,-47.5,z);
+  const channelQ=Math.abs(x+40)/3.15;
+  const channel=-3.9*(1-ss(.68,1.12,channelQ))*along;
   return basin+channel;
 }
 
@@ -766,12 +766,14 @@ function create(scene, renderer, opts = {}) {
   waterfallGroup.name = 'mountain-waterfall';
   waterfallGroup.userData.mapIcon='💧';
   waterfallGroup.userData.mapLabel='Cascada';
-  waterfallGroup.userData.mapPosition={x:-59,z:-30};
+  waterfallGroup.userData.mapPosition={x:-40,z:-50.5};
   scene.add(waterfallGroup);
-  const waterfallX=-59, waterfallFaceZ=-26.5, poolX=-59, poolZ=-28.3;
-  const poolY=terrainH(poolX,poolZ)+.20;
-  const fallTop=terrainH(waterfallX,-20)+.75, fallBottom=poolY+.30;
-  const cliffW=9.2, cliffCols=18, cliffRows=14, cliffPos=[], cliffUv=[], cliffIdx=[];
+  // La cascada queda en el flanco exterior de la montaña, a un costado de la cueva.
+  // El cauce desciende desde la ladera hasta una poza independiente de la entrada.
+  const waterfallX=-40, waterfallFaceZ=-48.2, poolX=-40, poolZ=-51.5;
+  const poolY=terrainH(poolX,poolZ)+.22;
+  const fallTop=Math.max(terrainH(waterfallX,-44)+1.35,poolY+4.2), fallBottom=poolY+.38;
+  const cliffW=11.5, cliffCols=24, cliffRows=18, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
     const v=j/cliffRows;
     for(let i=0;i<=cliffCols;i++){
@@ -807,7 +809,7 @@ function create(scene, renderer, opts = {}) {
     boulder.updateMatrixWorld(true);rockMeshes.push(boulder);
   }
 
-  const fallGeo=new THREE.PlaneGeometry(4.3,Math.max(2,fallTop-fallBottom),18,36);
+  const fallGeo=new THREE.PlaneGeometry(5.1,Math.max(3,fallTop-fallBottom),22,48);
   const fallMat=new THREE.ShaderMaterial({
     uniforms:{uTime:{value:0}},
     vertexShader:`uniform float uTime;varying vec2 vUv;
@@ -832,7 +834,7 @@ function create(scene, renderer, opts = {}) {
   });
   const fallSheet=new THREE.Mesh(fallGeo,fallMat);
   fallSheet.name='waterfall-flow';
-  fallSheet.position.set(waterfallX, (fallTop+fallBottom)*.5, waterfallFaceZ-.30);
+  fallSheet.position.set(waterfallX, (fallTop+fallBottom)*.5, waterfallFaceZ-.34);
   waterfallGroup.add(fallSheet);
 
   const poolGeo=new THREE.CircleGeometry(1,64);
@@ -852,13 +854,13 @@ function create(scene, renderer, opts = {}) {
   });
   const pool=new THREE.Mesh(poolGeo,poolMat);
   pool.name='waterfall-natural-pool';pool.rotation.x=-Math.PI/2;
-  pool.position.set(poolX,poolY,poolZ);pool.scale.set(6.9,5.6,1);
+  pool.position.set(poolX,poolY,poolZ);pool.scale.set(7.2,5.9,1);
   waterfallGroup.add(pool);
 
   const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.75,.09,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.66}));
   impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+1.0);waterfallGroup.add(impactRing);
 
-  const sprayCount=54,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
+  const sprayCount=78,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
   sprayGeo.setAttribute('position',new THREE.BufferAttribute(sprayPositions,3));
   const sprayMat=new THREE.PointsMaterial({color:0xe7ffff,size:.16,transparent:true,opacity:.72,depthWrite:false,sizeAttenuation:true});
   const spray=new THREE.Points(sprayGeo,sprayMat);spray.name='waterfall-mist';waterfallGroup.add(spray);
@@ -867,9 +869,9 @@ function create(scene, renderer, opts = {}) {
     const p=sprayGeo.attributes.position.array;
     for(let i=0;i<sprayCount;i++){
       const phase=(time*.72+i/sprayCount)%1, a=i*2.399963;
-      const radius=.45+phase*2.8;
+      const radius=.55+phase*3.2;
       p[i*3]=poolX+Math.cos(a+time*.22)*radius;
-      p[i*3+1]=poolY+.22+Math.sin(phase*Math.PI)*1.15;
+      p[i*3+1]=poolY+.24+Math.sin(phase*Math.PI)*1.55;
       p[i*3+2]=poolZ+1.0+Math.sin(a+time*.22)*radius*.58;
     }
     sprayGeo.attributes.position.needsUpdate=true;

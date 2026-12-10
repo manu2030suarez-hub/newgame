@@ -480,14 +480,14 @@ async function initializeWorld(){
   animalSound: (species,pos,distance) => playAnimalCall(species,pos,distance)
 });
  worldInitialized=true;
- // Inicio junto al barco encallado, mirando directamente hacia el naufragio.
- const wreckX=12,wreckZ=beach.shoreZ(wreckX)+1.5;
- const spawnX=21.5,spawnZ=wreckZ;
+ // Inicio junto a la cascada, sobre terreno firme al borde de la poza.
+ const waterfallX=-40,waterfallZ=-51.5;
+ const spawnX=-31.5,spawnZ=-49.5;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
- player.position.set(spawnX,spawnY+.06,spawnZ);
- player.rotation.set(0,Math.atan2(wreckX-spawnX,wreckZ-spawnZ),0);yaw=player.rotation.y;pitch=-.12;onGround=true;vy=0;fallMode='none';
+ player.position.set(spawnX,spawnY+.08,spawnZ);
+ player.rotation.set(0,Math.atan2(waterfallX-spawnX,waterfallZ-spawnZ),0);yaw=player.rotation.y;pitch=-.10;onGround=true;vy=0;fallMode='none';
  wildlife.populateIsland?.(6);
- camera.position.set(spawnX+5,spawnY+4.2,spawnZ+7.5);camera.lookAt(spawnX,spawnY+1.1,spawnZ);$('loading').style.display='none';
+ camera.position.set(spawnX+5.5,spawnY+4.0,spawnZ+7.0);camera.lookAt(spawnX-1.8,spawnY+1.5,spawnZ-1.2);$('loading').style.display='none';
 }
 
 loader.load(MODEL_PATH, async gltf => {
