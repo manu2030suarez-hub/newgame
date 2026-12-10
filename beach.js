@@ -136,8 +136,7 @@ function terrainH(x, z) {
   h += caveHillDeltaH(x, z);
 
   // Relieve general de isla: mesetas anchas y cordones conectados.
-  // Se elimina el antiguo pico central; las cotas altas ocupan sectores extensos
-  // y descienden gradualmente hacia la bahía sur y la terraza de la cascada.
+  // Las cotas altas ocupan sectores extensos y descienden gradualmente hacia la bahía sur y la costa.
   const northPlateauQ = Math.hypot((x - 58) / 118, (z - 126) / 92);
   const northPlateauMask = 1 - ss(.48, 1.22, northPlateauQ);
   const northPlateauNoise = (fbm2(x * .026 + 13, z * .026 - 6) - .5) * 2.3
@@ -953,20 +952,6 @@ function create(scene, renderer, opts = {}) {
   brokenLintel.rotation.z=.18;brokenLintel.rotation.y=.12;ruinGroup.add(brokenLintel);
   colliders.push({x:ruinX,z:ruinZ-2.2,r:3.8,rx:3.8,rz:.55,bottom:ruinBase+3.0,top:ruinBase+4.0,biomeProp:true});
 
-  // La poza/cascada existente conserva su geometría y animación; añadimos rocas húmedas
-  // alrededor de la orilla, sin invadir el canal ni la superficie de baño.
-  const fallsRand=mulberry32(57221);
-  for(let i=0;i<9;i++){
-    const a=i/9*Math.PI*2,rx=6.5+fallsRand()*1.0,rz=4.8+fallsRand()*.8;
-    const x=76+Math.cos(a)*rx,z=-23+Math.sin(a)*rz;
-    const sy=.35+fallsRand()*.42,sx=.75+fallsRand()*.75,sz=.8+fallsRand()*.7;
-    const rock=new THREE.Mesh(rockGeo,wetRockMat);
-    rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
-    rock.rotation.set((fallsRand()-.5)*.25,fallsRand()*Math.PI*2,(fallsRand()-.5)*.2);
-    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
-    colliders.push({x,z,r:Math.max(.48,Math.min(sx,sz)*.62),rx:sx*.75,rz:sz*.75,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
-  }
-
   // La cueva existente en la costa suroeste se conserva intacta como gruta de exploración.
 
 
@@ -1087,11 +1072,9 @@ function create(scene, renderer, opts = {}) {
     block.position.set(x,y+.3,z);block.rotation.set(.05*n,.7*n,.08*(n%4));block.castShadow=true;ruinBoost.add(block);
   }
 
-  // Paleta y puntos de referencia para las seis zonas: playa, cascada, selva,
-  // acantilado/mirador, gruta y ruinas. Los props nuevos tienen colisión propia.
+  // Paleta y puntos de referencia para las zonas activas de la isla.
   biomeGroup.userData.biomes=[
     {name:'Bahía tranquila',x:10,z:-31},
-    {name:'Cascada y poza esmeralda',x:76,z:-23},
     {name:'Selva centro-oeste',x:-68,z:43},
     {name:'Mirador del viento',x:-123,z:72},
     {name:'Gruta costera',x:-48,z:shoreZ(-48)+2.2},
@@ -1466,7 +1449,6 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    waterfallGroup.userData.update(safeTime);
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
