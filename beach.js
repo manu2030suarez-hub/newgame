@@ -117,6 +117,12 @@ function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){cons
 function waterfallTerrainDeltaAt(x,z){
   const bluffQ=Math.hypot((x-76)/8.8,(z+12.5)/9.2);
   const bluff=6.0*(1-ss(.62,1.12,bluffQ));
+  // Nacimiento elevado: pequeña cubeta alimentada por un brazo de agua que llega desde el interior.
+  const sourceQ=Math.hypot((x-76)/4.4,(z+6.6)/3.1);
+  const sourceBasin=-.58*(1-ss(.72,1.18,sourceQ));
+  const inletQ=Math.abs(x-76)/1.65;
+  const inletAlong=(1-ss(-3.4,-1.2,z))*ss(-8.8,-7.0,z);
+  const inletChannel=-.34*(1-ss(.72,1.18,inletQ))*inletAlong;
   const upperQ=Math.abs(x-76)/2.15;
   const upperAlong=(1-ss(-8.5,-6.0,z))*ss(-20.0,-17.8,z);
   const upperChannel=-.48*(1-ss(.72,1.18,upperQ))*upperAlong;
@@ -125,7 +131,7 @@ function waterfallTerrainDeltaAt(x,z){
   const lowerAlong=(1-ss(-36.5,-33.5,z))*ss(-25.0,-22.0,z);
   const lowerQ=Math.abs(x-76)/2.9;
   const lowerChannel=-.42*(1-ss(.68,1.16,lowerQ))*lowerAlong;
-  return bluff+upperChannel+basin+lowerChannel;
+  return bluff+sourceBasin+inletChannel+upperChannel+basin+lowerChannel;
 }
 
 function terrainH(x, z) {
@@ -844,7 +850,8 @@ function create(scene, renderer, opts = {}) {
       }`,
     transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
-  const upperStream=new THREE.Mesh(makeWaterRibbon(-8.5,-20.1,2.15,34,.09),streamMat);
+  // Brazo de agua que alimenta la cubeta elevada y continúa sin cortes hasta el borde.
+  const upperStream=new THREE.Mesh(makeWaterRibbon(-3.2,-20.1,2.15,48,.09),streamMat);
   upperStream.name='waterfall-upper-stream';waterfallGroup.add(upperStream);
   const lowerStream=new THREE.Mesh(makeWaterRibbon(-23.4,-37.2,2.7,42,.12),streamMat);
   lowerStream.name='waterfall-channel-to-sea';waterfallGroup.add(lowerStream);
@@ -896,6 +903,17 @@ function create(scene, renderer, opts = {}) {
   pool.name='waterfall-natural-pool';pool.rotation.x=-Math.PI/2;
   pool.position.set(poolX,poolY,poolZ);pool.scale.set(5.6,4.1,1);
   waterfallGroup.add(pool);
+
+  // Laguna de nacimiento sobre la cornisa: el arroyo sale de aquí, no aparece en mitad del aire.
+  const sourceX=76,sourceZ=-6.6,sourceY=terrainH(sourceX,sourceZ)+.13;
+  const sourceBowl=new THREE.Mesh(new THREE.CircleGeometry(1,64),poolMat);
+  sourceBowl.name='waterfall-elevated-source';sourceBowl.rotation.x=-Math.PI/2;
+  sourceBowl.position.set(sourceX,sourceY,sourceZ);sourceBowl.scale.set(3.9,2.55,1);
+  waterfallGroup.add(sourceBowl);
+  const sourceLip=new THREE.Mesh(new THREE.TorusGeometry(1,.12,7,64),sandMat);
+  sourceLip.name='waterfall-source-sandy-rim';sourceLip.rotation.x=Math.PI/2;
+  sourceLip.position.set(sourceX,terrainH(sourceX,sourceZ)+.06,sourceZ);
+  sourceLip.scale.set(3.9,2.55,1);waterfallGroup.add(sourceLip);
 
   const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.55,.08,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.62}));
   impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+.25);waterfallGroup.add(impactRing);
