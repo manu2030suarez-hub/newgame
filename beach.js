@@ -113,26 +113,6 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
 
 let activeTerrainEdits = [];
 function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
-// Terraza costera ancha y baja, integrada en la isla: no crea un cono ni una montaña.
- // La meseta es una plataforma alargada; el canal la atraviesa y termina en un corte hacia el mar bajo.
-function waterfallTerrainDeltaAt(x,z){
-  const dx=Math.abs(x-76);
-  const dz=Math.abs(z+13.5);
-  const shelfX=1-ss(22,38,dx);
-  const shelfZ=1-ss(10,18,dz);
-  const coastalShelf=6.45*shelfX*shelfZ;
-
-  // Canal somero excavado dentro de la propia meseta, bajo la lámina de agua superior.
-  const channelAcross=1-ss(2.4,5.0,dx);
-  const channelAlong=(1-ss(-5.0,-2.5,z))*ss(-22.5,-19.5,z);
-  const channel=-.95*channelAcross*channelAlong;
-
-  // Cuenca sumergida al pie del borde: queda por debajo del océano normal (y=0).
-  const basinQ=Math.hypot((x-76)/7.2,(z+23.0)/4.8);
-  const lowerSeaBasin=-8.5*(1-ss(.72,1.22,basinQ));
-  return coastalShelf+channel+lowerSeaBasin;
-}
-
 function terrainH(x, z) {
   const d = z - shoreZ(x);
   let h;
@@ -164,8 +144,7 @@ function terrainH(x, z) {
     + .65 * Math.sin(x * .035 + z * .018);
   h += northPlateauMask * (14.2 + northPlateauNoise);
 
-  // Hombro oriental: conecta la meseta norte con la terraza costera de la cascada.
-  // Su influencia se desvanece antes de llegar a la lámina de agua elevada.
+  // Hombro oriental: conecta la meseta norte con la costa oriental.
   const eastShoulderQ = Math.hypot((x - 112) / 112, (z - 56) / 88);
   const eastShoulderMask = 1 - ss(.46, 1.24, eastShoulderQ);
   const eastShoulderGate = ss(-1, 28, z);
@@ -189,7 +168,7 @@ function terrainH(x, z) {
   const islandEdge=Math.sqrt((x/250)*(x/250)+((z-42)/195)*((z-42)/195))+islandEdgeNoise;
   const islandShoreFade=ss(.82,1.0,islandEdge);
   h=lerp(h,-12,islandShoreFade);
-  return h + terrainEditDeltaAt(x,z) + waterfallTerrainDeltaAt(x,z);
+  return h + terrainEditDeltaAt(x,z);
 }
 
 const GLSL_NOISE = `
@@ -688,10 +667,6 @@ function create(scene, renderer, opts = {}) {
         float rockPattern=sandNoise(sp*.39+vec2(61.,9.));
         float rockMask=exposedRock*smoothstep(.48,.82,rockPattern)*.38;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.385,.35),rockMask);
-        // Barro oscuro y húmedo en la zona baja de la cascada y su salida al mar.
-        float cascadeMud=exp(-((sp.x-76.)*(sp.x-76.)/155.+(sp.y+23.)*(sp.y+23.)/92.));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.205,.145),cascadeMud*.28);
-
         // Espuma fragmentada que avanza y retrocede sobre la arena mojada.
         float tide=uTime*.48+sp.x*.045+sin(sp.x*.075)*.7;
         float foamNoise=sandNoise(sp*1.18+vec2(tide,-tide*.41));
@@ -803,166 +778,8 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // CASCADA NUEVA: una ensenada del propio mar sobre una terraza natural elevada.
-  // La geometría del terreno se define en waterfallTerrainDeltaAt y también alimenta las colisiones.
-  const waterfallGroup = new THREE.Group();
-  waterfallGroup.name = 'coastal-terrace-waterfall';
-  waterfallGroup.userData.mapIcon='💧';
-  waterfallGroup.userData.mapLabel='Cascada';
-  waterfallGroup.userData.mapPosition={x:76,z:-23};
-  scene.add(waterfallGroup);
-
-  const waterfallX=76, lipZ=-20.25, poolX=76, poolZ=-23.0;
-  const seaLevelTop=6.65;
-  const poolY=.045; // la poza coincide con el nivel del mar inferior.
-  const fallTop=seaLevelTop, fallBottom=poolY+.18;
-  const cliffW=10.8, cliffCols=28, cliffRows=18, cliffPos=[], cliffUv=[], cliffIdx=[];
-  for(let j=0;j<=cliffRows;j++){
-    const v=j/cliffRows;
-    for(let i=0;i<=cliffCols;i++){
-      const u=i/cliffCols, x=waterfallX+(u-.5)*cliffW;
-      const edge=Math.abs(u-.5)*2;
-      const y=THREE.MathUtils.lerp(fallBottom-.12,fallTop,v)
-        +Math.sin(u*13.0+j*1.7)*.10+Math.sin(u*27.0-j*2.1)*.045;
-      const z=lipZ+edge*.34+Math.sin(u*9.0+j*1.4)*.10;
-      cliffPos.push(x,y,z);cliffUv.push(u,v);
-    }
-  }
-  for(let j=0;j<cliffRows;j++)for(let i=0;i<cliffCols;i++){
-    const a=j*(cliffCols+1)+i,b=a+cliffCols+1;
-    cliffIdx.push(a,b,a+1,a+1,b,b+1);
-  }
-  const cliffGeo=new THREE.BufferGeometry();
-  cliffGeo.setAttribute('position',new THREE.Float32BufferAttribute(cliffPos,3));
-  cliffGeo.setAttribute('uv',new THREE.Float32BufferAttribute(cliffUv,2));
-  cliffGeo.setIndex(cliffIdx);cliffGeo.computeVertexNormals();
-  const cliff=new THREE.Mesh(cliffGeo,sandMat);
-  cliff.name='waterfall-eroded-sand-cliff';cliff.castShadow=true;cliff.receiveShadow=true;
-  waterfallGroup.add(cliff);
-
-  // Ensenada superior con la MISMA malla/material animado del océano.
-  // La forma se estrecha naturalmente hacia el labio de la cascada.
-  const inletShape=new THREE.Shape();
-  inletShape.moveTo(69,5.0);
-  inletShape.bezierCurveTo(65,9.0,67,16.0,72,18.2);
-  inletShape.bezierCurveTo(77,20.0,84,17.0,85,11.0);
-  inletShape.bezierCurveTo(86,7.0,83,3.0,81,0.5);
-  inletShape.bezierCurveTo(79,2.0,79,7.0,80,11.0);
-  inletShape.lineTo(79,20.25);
-  inletShape.lineTo(73,20.25);
-  inletShape.lineTo(72,11.0);
-  inletShape.bezierCurveTo(72,7.0,73,3.0,71,1.0);
-  inletShape.bezierCurveTo(69,2.5,68,3.5,69,5.0);
-  // ShapeGeometry usa X/Y; al rotarla -90°, su Y pasa a Z negativo.
-  const inletGeo=new THREE.ShapeGeometry(inletShape,64);
-  inletGeo.rotateX(-Math.PI/2);
-  const raisedSeaMat=waterMat.clone();
-  raisedSeaMat.uniforms.uTime=uTime;
-  const raisedSea=new THREE.Mesh(inletGeo,raisedSeaMat);
-  raisedSea.name='elevated-ocean-cove';
-  raisedSea.position.set(0,seaLevelTop,0);
-  raisedSea.renderOrder=3;raisedSea.frustumCulled=false;
-  waterfallGroup.add(raisedSea);
-
-  // Salida baja que conecta la poza con el océano normal, a nivel del mar.
-  const outletShape=new THREE.Shape();
-  outletShape.moveTo(73.8,24.0);
-  outletShape.bezierCurveTo(73.0,27.0,73.0,32.0,73.2,36.0);
-  outletShape.lineTo(78.8,36.0);
-  outletShape.bezierCurveTo(79.0,32.0,79.0,27.0,78.2,24.0);
-  outletShape.closePath();
-  const outletGeo=new THREE.ShapeGeometry(outletShape,24);
-  outletGeo.rotateX(-Math.PI/2);
-  const outletSea=new THREE.Mesh(outletGeo,waterMat);
-  outletSea.name='waterfall-outlet-to-ocean';
-  outletSea.position.set(0,.035,0);
-  outletSea.renderOrder=3;outletSea.frustumCulled=false;
-  waterfallGroup.add(outletSea);
-
-  // Labio húmedo y espuma en el punto exacto donde el mar abandona la terraza.
-  const lipFoam=new THREE.Mesh(new THREE.TorusGeometry(3.5,.095,7,64),
-    new THREE.MeshBasicMaterial({color:0xeaffff,transparent:true,opacity:.68,depthWrite:false}));
-  lipFoam.rotation.x=Math.PI/2;
-  lipFoam.position.set(waterfallX,seaLevelTop-.025,lipZ+.04);
-  lipFoam.scale.set(1.32,.52,1);waterfallGroup.add(lipFoam);
-
-  // Caída vertical diferenciada del agua horizontal.
-  const fallGeo=new THREE.PlaneGeometry(5.8,Math.max(2,fallTop-fallBottom),28,52);
-  const fallMat=new THREE.ShaderMaterial({
-    uniforms:{uTime:{value:0}},
-    vertexShader:`uniform float uTime;varying vec2 vUv;
-      void main(){vUv=uv;vec3 p=position;
-        p.x+=sin(uv.y*19.0-uTime*2.8)*.075+sin(uv.y*41.0-uTime*3.6)*.025;
-        p.z+=sin(uv.y*14.0-uTime*2.4)*.045;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
-    fragmentShader:`uniform float uTime;varying vec2 vUv;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
-        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-      void main(){
-        float n=noise(vec2(vUv.x*12.0+sin(vUv.y*7.0-uTime)*.4,vUv.y*32.0-uTime*4.8));
-        float streak=smoothstep(.20,.82,n)*.42;
-        float edge=smoothstep(0.0,.06,vUv.x)*(1.0-smoothstep(.94,1.0,vUv.x));
-        float strands=.5+.5*sin(vUv.x*95.0+sin(vUv.y*10.0-uTime*2.2)*3.0);
-        float alpha=(.60+streak+strands*.13)*edge;
-        vec3 c=mix(vec3(.08,.43,.52),vec3(.88,.99,1.0),clamp(streak+strands*.26,0.0,.95));
-        gl_FragColor=vec4(c,alpha);
-      }`,
-    transparent:true,depthWrite:false,side:THREE.DoubleSide
-  });
-  const fallSheet=new THREE.Mesh(fallGeo,fallMat);
-  fallSheet.name='waterfall-vertical-flow';
-  fallSheet.position.set(waterfallX,(fallTop+fallBottom)*.5,lipZ-.22);
-  waterfallGroup.add(fallSheet);
-
-  // Poza de impacto inferior, con remolino y espuma.
-  const poolMat=new THREE.ShaderMaterial({
-    uniforms:{uTime:{value:0}},
-    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform float uTime;varying vec2 vUv;
-      void main(){vec2 p=(vUv-.5)*2.0;float r=length(p);
-        float ripple=sin(r*35.0-uTime*3.5)+.3*sin(r*61.0-uTime*4.8);
-        float foam=(1.0-smoothstep(.10,.34,r))*.55;
-        float edge=1.0-smoothstep(.84,1.0,r);
-        vec3 c=mix(vec3(.018,.20,.27),vec3(.10,.52,.61),.52+.20*ripple);
-        c=mix(c,vec3(.86,.98,.97),foam);
-        gl_FragColor=vec4(c,edge*.88);
-      }`,
-    transparent:true,depthWrite:false,side:THREE.DoubleSide
-  });
-  const pool=new THREE.Mesh(new THREE.CircleGeometry(1,72),poolMat);
-  pool.name='waterfall-impact-pool';pool.rotation.x=-Math.PI/2;
-  pool.position.set(poolX,poolY,poolZ);pool.scale.set(5.7,4.25,1);
-  waterfallGroup.add(pool);
-
-  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.55,.085,7,56),
-    new THREE.MeshBasicMaterial({color:0xeaffff,transparent:true,opacity:.72,depthWrite:false}));
-  impactRing.rotation.x=Math.PI/2;
-  impactRing.position.set(poolX,poolY+.10,poolZ+.25);waterfallGroup.add(impactRing);
-
-  const sprayCount=88,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
-  sprayGeo.setAttribute('position',new THREE.BufferAttribute(sprayPositions,3));
-  const sprayMat=new THREE.PointsMaterial({color:0xe7ffff,size:.15,transparent:true,opacity:.72,depthWrite:false,sizeAttenuation:true});
-  const spray=new THREE.Points(sprayGeo,sprayMat);
-  spray.name='waterfall-base-mist';waterfallGroup.add(spray);
-
-  function updateWaterfall(time){
-    fallMat.uniforms.uTime.value=time;poolMat.uniforms.uTime.value=time;
-    const p=sprayGeo.attributes.position.array;
-    for(let i=0;i<sprayCount;i++){
-      const phase=(time*.72+i/sprayCount)%1,a=i*2.399963;
-      const radius=.35+phase*2.8;
-      p[i*3]=poolX+Math.cos(a+time*.22)*radius;
-      p[i*3+1]=poolY+.16+Math.sin(phase*Math.PI)*1.45;
-      p[i*3+2]=poolZ+.25+Math.sin(a+time*.22)*radius*.58;
-    }
-    sprayGeo.attributes.position.needsUpdate=true;
-    const pulse=1+.10*Math.sin(time*2.1);
-    impactRing.scale.set(pulse,pulse,pulse);
-    impactRing.material.opacity=.52+.18*Math.sin(time*2.6);
-  }
-  waterfallGroup.userData.update=updateWaterfall;
-  updateWaterfall(0);
+  // La cascada fue retirada; se conserva el resto del relieve y los biomas.
+  const waterfallGroup = null;
 
   // Motas de polvo iluminadas y pequeñas hojas que flotan con la brisa.
   const airCount=54,leafAirCount=16;
@@ -1047,9 +864,8 @@ function create(scene, renderer, opts = {}) {
 
   // Sendero principal: bahía -> selva -> meseta de ruinas.
   addTerrainTrail([[10,-31],[1,-12],[-18,5],[-42,24],[-68,43],[-54,65],[-20,84],[18,105],[58,126]],2.15,'trail-bay-jungle-ruins');
-  // Ramal hacia el mirador occidental y otro hacia la cascada oriental.
+  // Ramal hacia el mirador occidental.
   addTerrainTrail([[-68,43],[-91,48],[-112,58],[-124,73]],1.8,'trail-western-wind-lookout');
-  addTerrainTrail([[58,126],[83,103],[105,77],[112,44],[93,10],[76,-17]],1.85,'trail-eastern-waterfall');
 
   // Playa principal: pequeño campamento de deriva, separado del barco naufragado.
   const driftwoodMat=new THREE.MeshStandardMaterial({color:0x705039,roughness:.96});
