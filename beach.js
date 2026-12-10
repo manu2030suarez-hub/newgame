@@ -168,20 +168,23 @@ function terrainH(x, z) {
   const islandShoreFade=ss(.82,1.0,islandEdge);
   h=lerp(h,-12,islandShoreFade);
 
-  // Meseta amplia y elevada que alimenta la cascada desde una laguna real.
-  // La elevación solo afecta tierra firme: el fondo marino permanece bajo el nivel del océano.
+  // Brazo de mar elevado: una ensenada amplia entra en la meseta y alimenta el río.
+  // El océano exterior sigue a cota baja; esta bahía alta es una extensión marina tallada en el relieve.
   const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
-  const fallsQ = Math.hypot((x - fallsX) / 29, (z - fallsZ) / 25);
+  const fallsSeaCenterZ = fallsShore + 25;
+  const fallsQ = Math.hypot((x - fallsX) / 42, (z - (fallsShore + 22)) / 42);
   const fallsShelf = 1 - ss(.62, 1.38, fallsQ);
   const fallsLandGate = ss(fallsShore - 1.2, fallsShore + 1.8, z);
   const fallsUndulation = (fbm2(x * .038 + 8.4, z * .038 - 2.7) - .5) * 2.2
     + .7 * Math.sin(x * .045 + z * .025);
   h += Math.max(0, 25.0 + fallsUndulation) * fallsShelf * fallsLandGate;
-  // Laguna de cabecera y canal abierto que conduce el agua hasta el borde del acantilado.
-  const fallsBasinQ = Math.hypot((x - fallsX) / 8.6, (z - (fallsZ + .8)) / 8.0);
-  h -= 2.25 * (1 - ss(.72, 1.20, fallsBasinQ));
-  const fallsChannelQ = Math.hypot((x - fallsX) / 4.2, (z - (fallsShore + 4.2)) / 6.8);
-  h -= 2.8 * (1 - ss(.78, 1.24, fallsChannelQ));
+  // Cuenca marina alta, con un brazo lateral abierto, y río tallado hasta el acantilado.
+  const fallsBasinQ = Math.hypot((x - fallsX) / 22, (z - fallsSeaCenterZ) / 21.5);
+  h -= 2.9 * (1 - ss(.78, 1.22, fallsBasinQ));
+  const fallsSeaArmQ = Math.hypot((x - (fallsX + 22)) / 20, (z - fallsSeaCenterZ) / 7.5);
+  h -= 2.35 * (1 - ss(.78, 1.22, fallsSeaArmQ));
+  const fallsChannelQ = Math.hypot((x - fallsX) / 4.6, (z - (fallsShore + 8.5)) / 13.5);
+  h -= 2.9 * (1 - ss(.78, 1.24, fallsChannelQ));
 
   return h + terrainEditDeltaAt(x,z);
 }
@@ -782,30 +785,37 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // Cascada física desde la laguna elevada de la meseta hasta el océano.
+  // Cascada alimentada por una ensenada del propio mar elevada sobre la meseta.
   const waterfallGroup = new THREE.Group();
   waterfallGroup.name = 'coastal-waterfall';
   const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
-  const fallsWaterLevel = terrainH(fallsX, fallsZ + .8) + .08;
+  const fallsSeaCenterZ = fallsShore + 25;
+  const fallsWaterLevel = terrainH(fallsX, fallsSeaCenterZ) + .12;
   const fallsEdgeZ = fallsShore + 1.75;
   const fallsBottom = 0.08;
   const fallsHeight = Math.max(8, fallsWaterLevel - fallsBottom);
 
-  // Superficie de la laguna apoyada sobre la depresión del terreno.
   const lakeMat = new THREE.MeshStandardMaterial({
     color: 0x268d9d, roughness: .13, metalness: .08,
     transparent: true, opacity: .91, side: THREE.DoubleSide
   });
-  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(8.2, 72), lakeMat);
+  // Ensenada marina elevada: superficie ancha, no una pequeña laguna aislada.
+  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(16, 112), lakeMat);
   headwaterLake.rotation.x = -Math.PI / 2;
-  headwaterLake.scale.set(1.12, 1.0, 1);
-  headwaterLake.position.set(fallsX, fallsWaterLevel, fallsZ + .8);
+  headwaterLake.scale.set(1.35, 1.30, 1);
+  headwaterLake.position.set(fallsX, fallsWaterLevel, fallsSeaCenterZ);
   waterfallGroup.add(headwaterLake);
 
-  // Canal superficial que conecta la laguna con el borde del acantilado.
-  const channelSurface = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 10.2), lakeMat);
+  // Brazo lateral de la ensenada que le da forma de entrada de mar.
+  const seaInletArm = new THREE.Mesh(new THREE.PlaneGeometry(36, 12), lakeMat);
+  seaInletArm.rotation.x = -Math.PI / 2;
+  seaInletArm.position.set(fallsX + 22, fallsWaterLevel - .025, fallsSeaCenterZ);
+  waterfallGroup.add(seaInletArm);
+
+  // Río abierto y continuo desde la ensenada hasta el borde de la cascada.
+  const channelSurface = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 25.5), lakeMat);
   channelSurface.rotation.x = -Math.PI / 2;
-  channelSurface.position.set(fallsX, fallsWaterLevel - .035, fallsShore + 5.0);
+  channelSurface.position.set(fallsX, fallsWaterLevel - .04, fallsShore + 8.5);
   waterfallGroup.add(channelSurface);
 
   const fallsWaterMat = new THREE.ShaderMaterial({
@@ -1328,7 +1338,7 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[2]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
+    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[3]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[5]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[6]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
