@@ -850,12 +850,12 @@ function create(scene, renderer, opts = {}) {
   inletShape.bezierCurveTo(65,6.0,66,12.0,69,15.0);
   inletShape.bezierCurveTo(72,18.0,81,18.0,85,15.0);
   inletShape.bezierCurveTo(89,12.0,88,6.0,84,3.0);
-  inletShape.bezierCurveTo(82,1.0,80,0.0,81,-1.0);
-  inletShape.bezierCurveTo(84,-3.0,85,-7.0,84,-10.0);
-  inletShape.bezierCurveTo(83,-13.0,80,-16.0,78,-18.6);
-  inletShape.lineTo(74,-18.6);
-  inletShape.bezierCurveTo(72,-15.0,69,-12.0,68,-8.0);
-  inletShape.bezierCurveTo(67,-5.0,69,-2.0,71,0.0);
+  inletShape.bezierCurveTo(82,2.0,80,1.0,81,1.0);
+  inletShape.bezierCurveTo(84,3.0,85,7.0,84,10.0);
+  inletShape.bezierCurveTo(83,13.0,80,16.0,78,18.6);
+  inletShape.lineTo(74,18.6);
+  inletShape.bezierCurveTo(72,15.0,69,12.0,68,8.0);
+  inletShape.bezierCurveTo(67,5.0,69,2.0,71,0.0);
   inletShape.bezierCurveTo(72,1.2,70,2.0,68,3.0);
   const inletGeo=new THREE.ShapeGeometry(inletShape,48);
   inletGeo.rotateX(-Math.PI/2);
