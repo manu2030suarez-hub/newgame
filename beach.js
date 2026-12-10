@@ -679,6 +679,19 @@ function create(scene, renderer, opts = {}) {
         float wetNoise=(sandNoise(sp*.31+vec2(uTime*.012,17.))-.5)*1.35;
         float wet=1.-smoothstep(.35+wetNoise,9.5+wetNoise,shoreD);
         diffuseColor.rgb*=mix(1.,.90,wet*.55); // La arena mojada conserva el mismo grano y no se convierte en una franja lisa.
+        // Interior: manchas de tierra orgánica y roca expuesta, sin convertir toda la isla en césped.
+        float inlandMask=smoothstep(9.,30.,shoreD);
+        float soilNoise=sandNoise(sp*.13+vec2(27.4,-18.2));
+        float soilMask=inlandMask*smoothstep(.43,.76,soilNoise)*.42;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.275,.18),soilMask);
+        float exposedRock=smoothstep(7.5,15.,vSandWorld.y)*inlandMask;
+        float rockPattern=sandNoise(sp*.39+vec2(61.,9.));
+        float rockMask=exposedRock*smoothstep(.48,.82,rockPattern)*.38;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.385,.35),rockMask);
+        // Barro oscuro y húmedo en la zona baja de la cascada y su salida al mar.
+        float cascadeMud=exp(-((sp.x-76.)*(sp.x-76.)/155.+(sp.y+23.)*(sp.y+23.)/92.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.22,.205,.145),cascadeMud*.28);
+
         // Espuma fragmentada que avanza y retrocede sobre la arena mojada.
         float tide=uTime*.48+sp.x*.045+sin(sp.x*.075)*.7;
         float foamNoise=sandNoise(sp*1.18+vec2(tide,-tide*.41));
@@ -696,7 +709,7 @@ function create(scene, renderer, opts = {}) {
         roughnessFactor=mix(roughnessFactor,.82,foam);`);
   };
   const terrain = new THREE.Mesh(tgeo, sandMat);
-  terrain.receiveShadow = false; // Evita que las sombras oscurezcan la montaña y parezca otra arena.
+  terrain.receiveShadow = true; // Permite que palmeras, árboles y rocas proyecten sombras suaves sobre el suelo.
   terrain.castShadow = false; // La malla extensa no proyecta sombras: mejora el rendimiento.
   scene.add(terrain);
 
@@ -950,6 +963,35 @@ function create(scene, renderer, opts = {}) {
   }
   waterfallGroup.userData.update=updateWaterfall;
   updateWaterfall(0);
+
+  // Motas de polvo iluminadas y pequeñas hojas que flotan con la brisa.
+  const airCount=54,leafAirCount=16;
+  const airPositions=new Float32Array(airCount*3),leafAirPositions=new Float32Array(leafAirCount*3);
+  const airPhases=Array.from({length:airCount},(_,i)=>i*2.399963);
+  const leafPhases=Array.from({length:leafAirCount},(_,i)=>i*2.17+.4);
+  const airGeo=new THREE.BufferGeometry();airGeo.setAttribute('position',new THREE.BufferAttribute(airPositions,3));
+  const airMat=new THREE.PointsMaterial({color:0xffe8bd,size:.075,transparent:true,opacity:.34,depthWrite:false,sizeAttenuation:true});
+  const airMotes=new THREE.Points(airGeo,airMat);airMotes.name='sunlit-air-dust';airMotes.frustumCulled=false;scene.add(airMotes);
+  const leafAirGeo=new THREE.BufferGeometry();leafAirGeo.setAttribute('position',new THREE.BufferAttribute(leafAirPositions,3));
+  const leafAirMat=new THREE.PointsMaterial({color:0x9eae69,size:.13,transparent:true,opacity:.46,depthWrite:false,sizeAttenuation:true});
+  const leafAir=new THREE.Points(leafAirGeo,leafAirMat);leafAir.name='floating-leaf-specks';leafAir.frustumCulled=false;scene.add(leafAir);
+  function updateAmbientAir(playerPos,time){
+    for(let i=0;i<airCount;i++){
+      const a=airPhases[i],r=5+(i%7)*2.15,drift=time*(.10+(i%5)*.012);
+      airPositions[i*3]=playerPos.x+Math.sin(a+drift)*r;
+      airPositions[i*3+1]=playerPos.y+1.0+(i%9)*.48+Math.sin(time*.55+a)*.32;
+      airPositions[i*3+2]=playerPos.z+Math.cos(a+drift*.83)*r;
+    }
+    for(let i=0;i<leafAirCount;i++){
+      const a=leafPhases[i],r=7+(i%4)*3.0,drift=time*(.16+(i%3)*.025);
+      leafAirPositions[i*3]=playerPos.x+Math.sin(a+drift)*r;
+      leafAirPositions[i*3+1]=playerPos.y+1.4+(i%5)*.62+Math.sin(time*.38+a)*.5;
+      leafAirPositions[i*3+2]=playerPos.z+Math.cos(a+drift*.72)*r;
+    }
+    airGeo.attributes.position.needsUpdate=true;leafAirGeo.attributes.position.needsUpdate=true;
+    airMotes.visible=playerPos.y>-.8;leafAir.visible=playerPos.y>-.8;
+  }
+  updateAmbientAir({x:0,y:2,z:0},0);
 
   const rockRand = mulberry32(84321);
   const rockGroups = [
@@ -1609,6 +1651,7 @@ function create(scene, renderer, opts = {}) {
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
     waterfallGroup.userData.update(safeTime);
+    updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
     const shoreDist=pp.z-shoreZ(pp.x), swell=(Math.sin(safeTime*.47+pp.x*.065)+.32*Math.sin(safeTime*.91+pp.x*.12))*(1+storm*.34);
