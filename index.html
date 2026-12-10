@@ -481,7 +481,7 @@ async function initializeWorld(){
 });
  worldInitialized=true;
  // Inicio en una zona despejada de la playa, lejos del antiguo punto de la cascada.
- const spawnX=30.5,spawnZ=-26.0;
+ const spawnX=36.0,spawnZ=0.0;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.08,spawnZ);
  player.rotation.set(0,0,0);yaw=0;pitch=-.10;onGround=true;vy=0;fallMode='none';
