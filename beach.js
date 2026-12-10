@@ -1290,7 +1290,7 @@ function create(scene, renderer, opts = {}) {
   }
 
   // --- PASTO TROPICAL INSTANCIADO: matas orgánicas en parches interiores ---
-  // Una geometría compartida con cinco hojas estrechas, cruzadas y curvadas.
+  // Una geometría compartida con siete hojas estrechas, cruzadas y curvadas.
   const grassTimeUniform = { value: 0 };
   const grassBladePositions = [], grassBladeUvs = [], grassBladeIndices = [];
   for (let blade = 0; blade < 7; blade++) {
@@ -1400,7 +1400,7 @@ function create(scene, renderer, opts = {}) {
     if (noise < .48 || grassRandom() > .88) continue;
     // Centros separados lo suficiente para crear masas amplias con transiciones.
     if (grassClusterCenters.some(c => Math.hypot(x - c.x, z - c.z) < 2.7)) continue;
-    grassClusterCenters.push({ x, z, y, density: .8 + grassRandom() * .45, radius: 1.15 + grassRandom() * 1.25 });
+    grassClusterCenters.push({ x, z, y, radius: 1.15 + grassRandom() * 1.25 });
   }
 
   for (const cluster of grassClusterCenters) {
