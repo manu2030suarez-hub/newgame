@@ -618,9 +618,9 @@ function buildMapTerrain(){
       let r,g,bl;
       if(h<-.35){const deep=THREE.MathUtils.clamp((-h)/12,0,1);r=19-5*deep;g=91-32*deep;bl=111-29*deep;}
       else if(h<1.5){r=194;g=177;bl=129;}
-      else if(h<4.5){r=105;g=132;bl=78;}
-      else if(h<9){r=79;g=111;bl=65;}
-      else {r=105;g=105;bl=91;}
+      else if(h<4.5){r=205;g=188;bl=148;}
+      else if(h<9){r=190;g=170;bl=130;}
+      else {r=145;g=137;bl=119;}
       const coast=Math.abs(z-d)<2.4;
       if(coast){r=224;g=205;bl=155;}
       const variation=((Math.sin(wx*.21+z*.14)+Math.sin(wx*.09-z*.27))*.5)*5;
