@@ -115,10 +115,10 @@ let activeTerrainEdits = [];
 function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
 // Pequeño escalón de arena en la costa oriental, poza y cauce que llega al océano.
 function waterfallTerrainDeltaAt(x,z){
-  const bluffQ=Math.hypot((x-76)/8.8,(z+18.2)/3.9);
+  const bluffQ=Math.hypot((x-76)/8.8,(z+12.5)/9.2);
   const bluff=6.0*(1-ss(.62,1.12,bluffQ));
   const upperQ=Math.abs(x-76)/2.15;
-  const upperAlong=(1-ss(-13.0,-10.5,z))*ss(-20.0,-17.8,z);
+  const upperAlong=(1-ss(-8.5,-6.0,z))*ss(-20.0,-17.8,z);
   const upperChannel=-.48*(1-ss(.72,1.18,upperQ))*upperAlong;
   const basinQ=Math.hypot((x-76)/5.7,(z+23.0)/4.1);
   const basin=-.82*(1-ss(.70,1.12,basinQ));
@@ -773,7 +773,7 @@ function create(scene, renderer, opts = {}) {
   scene.add(waterfallGroup);
   const waterfallX=76, waterfallFaceZ=-20.35, poolX=76, poolZ=-23.0;
   const poolY=terrainH(poolX,poolZ)+.20;
-  const fallTop=terrainH(waterfallX,-16.0)+.18;
+  const fallTop=terrainH(waterfallX,-19.9)+.14;
   const fallBottom=poolY+.28;
   const cliffW=10.4, cliffCols=24, cliffRows=16, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
@@ -844,7 +844,7 @@ function create(scene, renderer, opts = {}) {
       }`,
     transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
-  const upperStream=new THREE.Mesh(makeWaterRibbon(-13.0,-20.1,2.15,30,.09),streamMat);
+  const upperStream=new THREE.Mesh(makeWaterRibbon(-8.5,-20.1,2.15,34,.09),streamMat);
   upperStream.name='waterfall-upper-stream';waterfallGroup.add(upperStream);
   const lowerStream=new THREE.Mesh(makeWaterRibbon(-23.4,-37.2,2.7,42,.12),streamMat);
   lowerStream.name='waterfall-channel-to-sea';waterfallGroup.add(lowerStream);
