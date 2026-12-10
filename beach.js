@@ -780,12 +780,19 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // Cascada costera: poza elevada sobre una meseta natural y caída vertical al océano.
+  // Cascada costera grande: nace en la meseta real y cae directamente al océano.
+  // La altura se calcula desde el terreno para que la roca nunca tape el inicio del agua.
   const waterfallGroup = new THREE.Group();
   waterfallGroup.name = 'coastal-waterfall';
   const fallsX = 76, fallsShore = shoreZ(fallsX);
-  const fallsTop = 8.55, fallsBottom = 0.22;
-  const fallsZ = fallsShore - 0.42;
+  const fallsZ = fallsShore - 0.72;
+  const fallsTop = Math.max(
+    terrainH(fallsX, fallsShore + 1.2),
+    terrainH(fallsX, fallsShore + 4.5),
+    terrainH(fallsX, fallsShore + 7.2)
+  ) + 0.42;
+  const fallsBottom = 0.12;
+  const fallsHeight = Math.max(8, fallsTop - fallsBottom);
 
   const fallsWaterMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
@@ -794,40 +801,75 @@ function create(scene, renderer, opts = {}) {
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       void main(){
-        vec2 p=vec2(vUv.x*5.,vUv.y*8.-uTime*2.7);
-        float streak=noise(p*vec2(1.1,1.7))*.55+noise(p*vec2(2.8,3.4))*.3+noise(p*vec2(5.,7.))*.15;
-        float edge=smoothstep(0.,.09,vUv.x)*smoothstep(1.,.88,vUv.x);
-        float alpha=(.48+streak*.38)*edge*(.78+.22*sin(vUv.y*42.-uTime*8.));
-        vec3 c=mix(vec3(.20,.66,.72),vec3(.82,.96,.98),clamp(streak*.9+.18,0.,1.));
+        vec2 p=vec2(vUv.x*7.,vUv.y*10.-uTime*3.8);
+        float streak=noise(p*vec2(1.1,1.7))*.52+noise(p*vec2(2.8,3.4))*.31+noise(p*vec2(5.,7.))*.17;
+        float edge=smoothstep(0.,.055,vUv.x)*smoothstep(1.,.945,vUv.x);
+        float ribbons=.78+.22*sin(vUv.x*118.+noise(p*2.)*5.);
+        float alpha=(.68+streak*.30)*edge*ribbons;
+        vec3 c=mix(vec3(.12,.53,.64),vec3(.88,.99,1.),clamp(streak*1.15+.16,0.,1.));
         gl_FragColor=vec4(c,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide
   });
-  const fallsSheet = new THREE.Mesh(new THREE.PlaneGeometry(9.2, fallsTop-fallsBottom, 1, 36), fallsWaterMat);
-  fallsSheet.position.set(fallsX, (fallsTop+fallsBottom)*.5, fallsZ);
-  fallsSheet.renderOrder = 3;
+  const fallsSheet = new THREE.Mesh(new THREE.PlaneGeometry(18.5, fallsHeight, 1, 64), fallsWaterMat);
+  fallsSheet.position.set(fallsX, fallsBottom + fallsHeight * .5, fallsZ);
+  fallsSheet.renderOrder = 8;
+  fallsSheet.frustumCulled = false;
   waterfallGroup.add(fallsSheet);
 
-  const upperPoolMat = new THREE.MeshStandardMaterial({color:0x329aa0,roughness:.19,metalness:.08,transparent:true,opacity:.86});
-  const upperPool = new THREE.Mesh(new THREE.CircleGeometry(5.15,48), upperPoolMat);
+  // Una segunda cortina fina crea volumen y evita que la cascada parezca una lámina plana.
+  const fallsVeilMat = new THREE.MeshBasicMaterial({
+    color: 0xb8edf4, transparent: true, opacity: .24,
+    depthWrite: false, side: THREE.DoubleSide
+  });
+  const fallsVeil = new THREE.Mesh(new THREE.PlaneGeometry(15.2, fallsHeight * .98, 1, 48), fallsVeilMat);
+  fallsVeil.position.set(fallsX + .12, fallsBottom + fallsHeight * .49, fallsZ - .055);
+  fallsVeil.renderOrder = 9;
+  waterfallGroup.add(fallsVeil);
+
+  const upperPoolMat = new THREE.MeshStandardMaterial({
+    color: 0x329aa8, roughness: .16, metalness: .06,
+    transparent: true, opacity: .9, side: THREE.DoubleSide
+  });
+  const upperPool = new THREE.Mesh(new THREE.CircleGeometry(7.6, 64), upperPoolMat);
   upperPool.rotation.x = -Math.PI/2;
-  upperPool.scale.set(1.05,1.45,1);
-  upperPool.position.set(fallsX, fallsTop-.16, fallsShore+8.4);
+  upperPool.scale.set(1.1, 1.35, 1);
+  upperPool.position.set(fallsX, fallsTop - .12, fallsShore + 7.0);
   waterfallGroup.add(upperPool);
 
-  const poolChannel = new THREE.Mesh(new THREE.PlaneGeometry(5.2,5.8), upperPoolMat);
+  const poolChannel = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.6), upperPoolMat);
   poolChannel.rotation.x = -Math.PI/2;
-  poolChannel.position.set(fallsX, fallsTop-.15, fallsShore+3.2);
+  poolChannel.position.set(fallsX, fallsTop - .16, fallsShore + 3.0);
   waterfallGroup.add(poolChannel);
 
-  const splashMat = new THREE.MeshBasicMaterial({color:0xe4fbfa,transparent:true,opacity:.64,depthWrite:false,side:THREE.DoubleSide});
-  const splash = new THREE.Mesh(new THREE.CircleGeometry(3.1,40), splashMat);
+  const splashMat = new THREE.MeshBasicMaterial({
+    color: 0xe8fbff, transparent: true, opacity: .78,
+    depthWrite: false, side: THREE.DoubleSide
+  });
+  const splash = new THREE.Mesh(new THREE.CircleGeometry(5.4, 56), splashMat);
   splash.rotation.x = -Math.PI/2;
-  splash.position.set(fallsX, .12, fallsShore-1.65);
-  splash.scale.set(1.5,.62,1);
+  splash.position.set(fallsX, .14, fallsShore - 2.0);
+  splash.scale.set(1.65, .72, 1);
   waterfallGroup.add(splash);
+
+  // Bruma ligera en la base para que el impacto se perciba desde lejos.
+  const mistMat = new THREE.PointsMaterial({
+    color: 0xd8f7fb, size: .42, transparent: true, opacity: .46,
+    depthWrite: false, sizeAttenuation: true
+  });
+  const mistPositions = new Float32Array(180 * 3);
+  for (let i = 0; i < 180; i++) {
+    const a = i * 2.399963, r = Math.sqrt((i + .5) / 180) * 6.2;
+    mistPositions[i*3] = fallsX + Math.cos(a) * r;
+    mistPositions[i*3+1] = .35 + (i % 9) * .16;
+    mistPositions[i*3+2] = fallsShore - 1.8 + Math.sin(a) * r * .42;
+  }
+  const mistGeo = new THREE.BufferGeometry();
+  mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPositions, 3));
+  const mist = new THREE.Points(mistGeo, mistMat);
+  waterfallGroup.add(mist);
   scene.add(waterfallGroup);
 
   // Motas de polvo iluminadas y pequeñas hojas que flotan con la brisa.
@@ -1289,7 +1331,7 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[0]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[3]; if (splash) { const pulse = .92 + .08 * Math.sin(safeTime * 3.1); splash.scale.set(1.5 * pulse, .62 * pulse, 1); } }
+    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[0]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
