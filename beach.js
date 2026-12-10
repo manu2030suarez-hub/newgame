@@ -118,9 +118,10 @@ function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){cons
 function waterfallTerrainDeltaAt(x,z){
   const basinQ=Math.hypot((x-76)/8.8,(z-145)/7.2);
   const basin=-1.35*(1-ss(.72,1.12,basinQ));
-  const along=ss(131.5,134.0,z)*(1-ss(141.0,144.0,z));
-  const channelQ=Math.abs(x-76)/(2.5+Math.max(0,z-132)*.035);
-  const channel=-.48*(1-ss(.62,1.12,channelQ))*along;
+  // El pequeño desfiladero despeja la pared de roca para que la caída no quede tapada por la ladera.
+  const along=ss(130.5,133.0,z)*(1-ss(136.0,142.0,z));
+  const channelQ=Math.abs(x-76)/4.2;
+  const channel=-5.8*(1-ss(.68,1.12,channelQ))*along;
   return basin+channel;
 }
 
