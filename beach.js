@@ -179,9 +179,9 @@ function terrainH(x, z) {
     + .7 * Math.sin(x * .045 + z * .025);
   h += Math.max(0, 25.0 + fallsUndulation) * fallsShelf * fallsLandGate;
   // Cuenca marina alta, con un brazo lateral abierto, y río tallado hasta el acantilado.
-  const fallsBasinQ = Math.hypot((x - fallsX) / 15.2, (z - fallsSeaCenterZ) / 14.4);
+  const fallsBasinQ = Math.hypot((x - fallsX) / 22, (z - fallsSeaCenterZ) / 21.5);
   h -= 2.9 * (1 - ss(.78, 1.22, fallsBasinQ));
-  const fallsSeaArmQ = Math.hypot((x - (fallsX + 17)) / 15.5, (z - fallsSeaCenterZ) / 5.3);
+  const fallsSeaArmQ = Math.hypot((x - (fallsX + 22)) / 20, (z - fallsSeaCenterZ) / 7.5);
   h -= 2.35 * (1 - ss(.78, 1.22, fallsSeaArmQ));
   const fallsChannelQ = Math.hypot((x - fallsX) / 4.6, (z - (fallsShore + 8.5)) / 13.5);
   h -= 2.9 * (1 - ss(.78, 1.24, fallsChannelQ));
@@ -800,16 +800,16 @@ function create(scene, renderer, opts = {}) {
     transparent: true, opacity: .91, side: THREE.DoubleSide
   });
   // Ensenada marina elevada: superficie ancha, no una pequeña laguna aislada.
-  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(11.5, 96), lakeMat);
+  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(16, 112), lakeMat);
   headwaterLake.rotation.x = -Math.PI / 2;
-  headwaterLake.scale.set(1.28, 1.22, 1);
+  headwaterLake.scale.set(1.35, 1.30, 1);
   headwaterLake.position.set(fallsX, fallsWaterLevel, fallsSeaCenterZ);
   waterfallGroup.add(headwaterLake);
 
   // Brazo lateral de la ensenada que le da forma de entrada de mar.
-  const seaInletArm = new THREE.Mesh(new THREE.PlaneGeometry(22, 8.5), lakeMat);
+  const seaInletArm = new THREE.Mesh(new THREE.PlaneGeometry(36, 12), lakeMat);
   seaInletArm.rotation.x = -Math.PI / 2;
-  seaInletArm.position.set(fallsX + 17, fallsWaterLevel - .025, fallsSeaCenterZ);
+  seaInletArm.position.set(fallsX + 22, fallsWaterLevel - .025, fallsSeaCenterZ);
   waterfallGroup.add(seaInletArm);
 
   // Río abierto y continuo desde la ensenada hasta el borde de la cascada.
