@@ -480,12 +480,11 @@ async function initializeWorld(){
   animalSound: (species,pos,distance) => playAnimalCall(species,pos,distance)
 });
  worldInitialized=true;
- // Inicio en la orilla arenosa, junto a la poza y mirando la cascada y el canal al mar.
- const waterfallX=76,waterfallZ=-23.0;
- const spawnX=85.5,spawnZ=-22.0;
+ // Inicio en una zona despejada de la playa, lejos del antiguo punto de la cascada.
+ const spawnX=30.5,spawnZ=-26.0;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.08,spawnZ);
- player.rotation.set(0,Math.atan2(waterfallX-spawnX,-20.2-spawnZ),0);yaw=player.rotation.y;pitch=-.10;onGround=true;vy=0;fallMode='none';
+ player.rotation.set(0,0,0);yaw=0;pitch=-.10;onGround=true;vy=0;fallMode='none';
  wildlife.populateIsland?.(6);
  camera.position.set(spawnX+5.5,spawnY+4.0,spawnZ+7.0);camera.lookAt(spawnX-1.8,spawnY+1.5,spawnZ-1.2);$('loading').style.display='none';
 }
@@ -647,7 +646,6 @@ function drawMapIcon(c,x,z,icon,px,pz,cs,sn,scale,w,h,size=10){
 function collectMapMarkers(){
   const out=[],add=(x,z,icon,label)=>{if(Number.isFinite(x)&&Number.isFinite(z))out.push({x,z,icon,label});};
   if(cave?.center)add(cave.center.x,cave.center.z,'⛏','Cueva');
-  if(beach?.waterfallGroup?.userData?.mapPosition){const p=beach.waterfallGroup.userData.mapPosition;add(p.x,p.z,'💧','Cascada');}
   if(beach?.shipwreckGroup){const p=beach.shipwreckGroup.position;add(p.x,p.z,'🚢','Naufragio');}
   for(const o of (beach?.getMapObjects?.()||[])){
     const p=o.userData?.mapPosition||o.position,icon=o.userData?.mapIcon||'📦';
