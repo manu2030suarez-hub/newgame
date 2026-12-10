@@ -168,18 +168,20 @@ function terrainH(x, z) {
   const islandShoreFade=ss(.82,1.0,islandEdge);
   h=lerp(h,-12,islandShoreFade);
 
-  // Meseta costera elevada para alimentar una cascada natural hacia el mar.
-  // La elevación se integra suavemente en la topografía, sin crear un pico aislado.
-  const fallsX = 76, fallsZ = shoreZ(fallsX) + 9;
-  const fallsQ = Math.hypot((x - fallsX) / 19, (z - fallsZ) / 16);
-  const fallsShelf = 1 - ss(.58, 1.34, fallsQ);
-  const fallsUndulation = (fbm2(x * .055 + 8.4, z * .055 - 2.7) - .5) * .8;
-  h += Math.max(0, 9.6 + fallsUndulation) * fallsShelf;
-  // Cuenco y canal excavados en la meseta para que el agua quede apoyada en el terreno.
-  const fallsBasinQ = Math.hypot((x - fallsX) / 5.8, (z - (fallsZ + .6)) / 6.4);
-  h -= 1.75 * (1 - ss(.62, 1.12, fallsBasinQ));
-  const fallsChannelQ = Math.hypot((x - fallsX) / 2.8, (z - (fallsZ - 4.2)) / 5.4);
-  h -= 1.35 * (1 - ss(.72, 1.18, fallsChannelQ));
+  // Meseta amplia y elevada que alimenta la cascada desde una laguna real.
+  // La elevación solo afecta tierra firme: el fondo marino permanece bajo el nivel del océano.
+  const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
+  const fallsQ = Math.hypot((x - fallsX) / 29, (z - fallsZ) / 25);
+  const fallsShelf = 1 - ss(.62, 1.38, fallsQ);
+  const fallsLandGate = ss(fallsShore - 1.2, fallsShore + 1.8, z);
+  const fallsUndulation = (fbm2(x * .038 + 8.4, z * .038 - 2.7) - .5) * 2.2
+    + .7 * Math.sin(x * .045 + z * .025);
+  h += Math.max(0, 25.0 + fallsUndulation) * fallsShelf * fallsLandGate;
+  // Laguna de cabecera y canal abierto que conduce el agua hasta el borde del acantilado.
+  const fallsBasinQ = Math.hypot((x - fallsX) / 8.6, (z - (fallsZ + .8)) / 8.0);
+  h -= 2.25 * (1 - ss(.72, 1.20, fallsBasinQ));
+  const fallsChannelQ = Math.hypot((x - fallsX) / 4.2, (z - (fallsShore + 4.2)) / 6.8);
+  h -= 2.8 * (1 - ss(.78, 1.24, fallsChannelQ));
 
   return h + terrainEditDeltaAt(x,z);
 }
@@ -780,19 +782,31 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // Cascada costera grande: nace en la meseta real y cae directamente al océano.
-  // La altura se calcula desde el terreno para que la roca nunca tape el inicio del agua.
+  // Cascada física desde la laguna elevada de la meseta hasta el océano.
   const waterfallGroup = new THREE.Group();
   waterfallGroup.name = 'coastal-waterfall';
-  const fallsX = 76, fallsShore = shoreZ(fallsX);
-  const fallsZ = fallsShore - 0.72;
-  const fallsTop = Math.max(
-    terrainH(fallsX, fallsShore + 1.2),
-    terrainH(fallsX, fallsShore + 4.5),
-    terrainH(fallsX, fallsShore + 7.2)
-  ) + 0.42;
-  const fallsBottom = 0.12;
-  const fallsHeight = Math.max(8, fallsTop - fallsBottom);
+  const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
+  const fallsWaterLevel = terrainH(fallsX, fallsZ + .8) + .08;
+  const fallsEdgeZ = fallsShore + 1.75;
+  const fallsBottom = 0.08;
+  const fallsHeight = Math.max(8, fallsWaterLevel - fallsBottom);
+
+  // Superficie de la laguna apoyada sobre la depresión del terreno.
+  const lakeMat = new THREE.MeshStandardMaterial({
+    color: 0x268d9d, roughness: .13, metalness: .08,
+    transparent: true, opacity: .91, side: THREE.DoubleSide
+  });
+  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(8.2, 72), lakeMat);
+  headwaterLake.rotation.x = -Math.PI / 2;
+  headwaterLake.scale.set(1.12, 1.0, 1);
+  headwaterLake.position.set(fallsX, fallsWaterLevel, fallsZ + .8);
+  waterfallGroup.add(headwaterLake);
+
+  // Canal superficial que conecta la laguna con el borde del acantilado.
+  const channelSurface = new THREE.Mesh(new THREE.PlaneGeometry(7.8, 10.2), lakeMat);
+  channelSurface.rotation.x = -Math.PI / 2;
+  channelSurface.position.set(fallsX, fallsWaterLevel - .035, fallsShore + 5.0);
+  waterfallGroup.add(channelSurface);
 
   const fallsWaterMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
@@ -801,60 +815,43 @@ function create(scene, renderer, opts = {}) {
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       void main(){
-        vec2 p=vec2(vUv.x*7.,vUv.y*10.-uTime*3.8);
-        float streak=noise(p*vec2(1.1,1.7))*.52+noise(p*vec2(2.8,3.4))*.31+noise(p*vec2(5.,7.))*.17;
-        float edge=smoothstep(0.,.055,vUv.x)*smoothstep(1.,.945,vUv.x);
-        float ribbons=.78+.22*sin(vUv.x*118.+noise(p*2.)*5.);
-        float alpha=(.68+streak*.30)*edge*ribbons;
-        vec3 c=mix(vec3(.12,.53,.64),vec3(.88,.99,1.),clamp(streak*1.15+.16,0.,1.));
+        vec2 p=vec2(vUv.x*8.,vUv.y*11.-uTime*4.2);
+        float streak=noise(p*vec2(1.1,1.8))*.5+noise(p*vec2(2.7,3.6))*.32+noise(p*vec2(5.2,7.))*.18;
+        float edge=smoothstep(0.,.035,vUv.x)*smoothstep(1.,.965,vUv.x);
+        float ribbons=.82+.18*sin(vUv.x*125.+noise(p*2.)*5.);
+        float alpha=(.72+streak*.27)*edge*ribbons;
+        vec3 c=mix(vec3(.10,.48,.60),vec3(.91,.99,1.),clamp(streak*1.18+.12,0.,1.));
         gl_FragColor=vec4(c,alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
     transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide
   });
-  const fallsSheet = new THREE.Mesh(new THREE.PlaneGeometry(18.5, fallsHeight, 1, 64), fallsWaterMat);
-  fallsSheet.position.set(fallsX, fallsBottom + fallsHeight * .5, fallsZ);
+  const fallsSheet = new THREE.Mesh(new THREE.PlaneGeometry(17.5, fallsHeight, 1, 72), fallsWaterMat);
+  fallsSheet.position.set(fallsX, fallsBottom + fallsHeight * .5, fallsEdgeZ);
   fallsSheet.renderOrder = 8;
   fallsSheet.frustumCulled = false;
   waterfallGroup.add(fallsSheet);
 
-  // Una segunda cortina fina crea volumen y evita que la cascada parezca una lámina plana.
   const fallsVeilMat = new THREE.MeshBasicMaterial({
-    color: 0xb8edf4, transparent: true, opacity: .24,
+    color: 0xb8edf4, transparent: true, opacity: .22,
     depthWrite: false, side: THREE.DoubleSide
   });
-  const fallsVeil = new THREE.Mesh(new THREE.PlaneGeometry(15.2, fallsHeight * .98, 1, 48), fallsVeilMat);
-  fallsVeil.position.set(fallsX + .12, fallsBottom + fallsHeight * .49, fallsZ - .055);
+  const fallsVeil = new THREE.Mesh(new THREE.PlaneGeometry(14.5, fallsHeight * .98, 1, 56), fallsVeilMat);
+  fallsVeil.position.set(fallsX + .12, fallsBottom + fallsHeight * .49, fallsEdgeZ - .06);
   fallsVeil.renderOrder = 9;
   waterfallGroup.add(fallsVeil);
-
-  const upperPoolMat = new THREE.MeshStandardMaterial({
-    color: 0x329aa8, roughness: .16, metalness: .06,
-    transparent: true, opacity: .9, side: THREE.DoubleSide
-  });
-  const upperPool = new THREE.Mesh(new THREE.CircleGeometry(7.6, 64), upperPoolMat);
-  upperPool.rotation.x = -Math.PI/2;
-  upperPool.scale.set(1.1, 1.35, 1);
-  upperPool.position.set(fallsX, fallsTop - .12, fallsShore + 7.0);
-  waterfallGroup.add(upperPool);
-
-  const poolChannel = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.6), upperPoolMat);
-  poolChannel.rotation.x = -Math.PI/2;
-  poolChannel.position.set(fallsX, fallsTop - .16, fallsShore + 3.0);
-  waterfallGroup.add(poolChannel);
 
   const splashMat = new THREE.MeshBasicMaterial({
     color: 0xe8fbff, transparent: true, opacity: .78,
     depthWrite: false, side: THREE.DoubleSide
   });
   const splash = new THREE.Mesh(new THREE.CircleGeometry(5.4, 56), splashMat);
-  splash.rotation.x = -Math.PI/2;
+  splash.rotation.x = -Math.PI / 2;
   splash.position.set(fallsX, .14, fallsShore - 2.0);
   splash.scale.set(1.65, .72, 1);
   waterfallGroup.add(splash);
 
-  // Bruma ligera en la base para que el impacto se perciba desde lejos.
   const mistMat = new THREE.PointsMaterial({
     color: 0xd8f7fb, size: .42, transparent: true, opacity: .46,
     depthWrite: false, sizeAttenuation: true
@@ -1331,7 +1328,7 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[0]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
+    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[2]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
