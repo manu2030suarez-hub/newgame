@@ -777,49 +777,8 @@ function create(scene, renderer, opts = {}) {
   // Se eliminaron las piedras decorativas de la montaña: las laderas quedan limpias.
 
 
-  // Las palmeras se colocan manualmente desde el editor; no se generan en el juego.
-
-  const grassTexture = makeCanvasTexture(128, 128, grassTex, { aniso, repeat: false });
-  const gg = new THREE.BufferGeometry(), gp = [], gu = [], gi = [];
-  for (let k = 0; k < 3; k++) {
-    const a = k * Math.PI / 3, cx = Math.cos(a) * .5, cz = Math.sin(a) * .5, b = gp.length / 3;
-    gp.push(-cx, 0, -cz, cx, 0, cz, cx, .8, cz, -cx, .8, -cz);
-    gu.push(0, 0, 1, 0, 1, 1, 0, 1);
-    gi.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  }
-  gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
-  gg.setAttribute('uv', new THREE.Float32BufferAttribute(gu, 2));
-  gg.setIndex(gi); gg.computeVertexNormals();
-  const grassMat = new THREE.MeshStandardMaterial({ map: grassTexture, alphaTest: .4, roughness: 1, side: THREE.DoubleSide });
-  grassMat.onBeforeCompile = sh => {
-    sh.uniforms.uTime = uTime;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>' + swayCommon)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        transformed.x+=sin(uTime*1.8+instanceMatrix[3].x*.7+instanceMatrix[3].z*.5)*.07*uv.y*uv.y;`);
-  };
-  const grassList = [], grnd = mulberry32(555);
-  for (let tries = 0; false && grassList.length < 3000 && tries < 18000; tries++) {
-    const x = (grnd() - .5) * 300, d = 4 + grnd() * 54, z = shoreZ(x) + d;
-    const mountainClear = ss(104, 132, Math.hypot(x - 76, z - 82));
-    const p = ss(5, 54, d) * (.48 + .52 * fbm2(x * .05, z * .05)) * mountainClear;
-    if (grnd() > p) continue;
-    grassList.push({ x, z, s: .7 + grnd() * .7, r: grnd() * Math.PI });
-  }
-  // Refuerzo de cobertura verde en el claro costero y el borde del bosque.
-  for (let tries = 0; false && grassList.length < 4650 && tries < 14000; tries++) {
-    const x = 22 + grnd() * 146, d = 7 + grnd() * 45, z = shoreZ(x) + d;
-    const mountainClear = ss(104, 132, Math.hypot(x - 76, z - 82));
-    const density = (.58 + .42 * fbm2(x * .075, z * .075)) * mountainClear;
-    if (grnd() > density) continue;
-    grassList.push({ x, z, s: .62 + grnd() * .78, r: grnd() * Math.PI });
-  }
-  const grass = new THREE.InstancedMesh(gg, grassMat, grassList.length);
-  grassList.forEach((p, i) => {
-    q.setFromUnitVectors(terrainUp, terrainNormalAt(p.x, p.z)); q.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp, p.r)); ps.set(p.x, terrainH(p.x, p.z) - .02, p.z); sc.set(p.s, p.s, p.s);
-    m4.compose(ps, q, sc); grass.setMatrixAt(i, m4);
-  });
-  grass.frustumCulled = false;
-  scene.add(grass);
+  // La hierba se retiró del juego; las palmeras siguen siendo manuales.
+  const grassList = [];
 
 
   // Selva profunda: queda detrás de la cordillera de dunas, en el extremo opuesto de la playa de palmeras.
@@ -1012,95 +971,7 @@ function create(scene, renderer, opts = {}) {
   // Vegetación automática desactivada: colocación manual desde el editor.
   // Vegetación automática desactivada: colocación manual desde el editor.
 
-  // Prado de prueba: pasto alto y tupido, con movimiento suave de viento.
-  // Una capa vegetal conformada sigue la topografía y evita que la arena se vea entre hojas.
-  const grassTestCenter={x:-130,z:120},grassRadiusX=26.87,grassRadiusZ=19.8; // superficie aprox. doble
-  const turfPositions=[],turfColors=[],turfIndices=[],turfGrid=new Map();
-  const turfStep=1.25,turfNX=Math.ceil(grassRadiusX*2/turfStep),turfNZ=Math.ceil(grassRadiusZ*2/turfStep),turfRand=mulberry32(73119);
-  for(let iz=0;iz<=turfNZ;iz++)for(let ix=0;ix<=turfNX;ix++){
-    const x=grassTestCenter.x-grassRadiusX+ix*turfStep,z=grassTestCenter.z-grassRadiusZ+iz*turfStep;
-    const d=Math.hypot((x-grassTestCenter.x)/grassRadiusX,(z-grassTestCenter.z)/grassRadiusZ);
-    if(d>1.035)continue;
-    const idx=turfPositions.length/3;turfGrid.set(iz*(turfNX+1)+ix,idx);
-    turfPositions.push(x,terrainH(x,z)+.018,z);
-    const v=.88+turfRand()*.2;turfColors.push(.035*v,.145*v,.018*v);
-  }
-  for(let iz=0;iz<turfNZ;iz++)for(let ix=0;ix<turfNX;ix++){
-    const a=turfGrid.get(iz*(turfNX+1)+ix),b=turfGrid.get(iz*(turfNX+1)+ix+1),c=turfGrid.get((iz+1)*(turfNX+1)+ix),d=turfGrid.get((iz+1)*(turfNX+1)+ix+1);
-    if(a===undefined||b===undefined||c===undefined||d===undefined)continue;
-    const cx=grassTestCenter.x-grassRadiusX+(ix+.5)*turfStep,cz=grassTestCenter.z-grassRadiusZ+(iz+.5)*turfStep;
-    if(((cx-grassTestCenter.x)/grassRadiusX)**2+((cz-grassTestCenter.z)/grassRadiusZ)**2>1)continue;
-    turfIndices.push(a,c,b,b,c,d);
-  }
-  const turfGeo=new THREE.BufferGeometry();
-  turfGeo.setAttribute('position',new THREE.Float32BufferAttribute(turfPositions,3));
-  turfGeo.setAttribute('color',new THREE.Float32BufferAttribute(turfColors,3));
-  turfGeo.setIndex(turfIndices);turfGeo.computeVertexNormals();
-  const turf=new THREE.Mesh(turfGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0}));
-  turf.name='dense-grass-ground-cover';turf.castShadow=false;turf.receiveShadow=false;jungleGroup.add(turf);
-
-  // Prado optimizado: matas de hierba con tarjetas cruzadas y textura alpha.
-  // Es el sistema habitual en juegos para cubrir grandes superficies con muy pocos polígonos.
-  const jungleGrassRand=mulberry32(82631),jungleGrassData=[];
-  for(let tries=0;jungleGrassData.length<11200&&tries<44000;tries++){
-    const x=grassTestCenter.x+(jungleGrassRand()*2-1)*grassRadiusX;
-    const z=grassTestCenter.z+(jungleGrassRand()*2-1)*grassRadiusZ;
-    const ex=(x-grassTestCenter.x)/grassRadiusX,ez=(z-grassTestCenter.z)/grassRadiusZ;
-    if(ex*ex+ez*ez>.985)continue;
-    const slope=Math.hypot(terrainH(x+.7,z)-terrainH(x-.7,z),terrainH(x,z+.7)-terrainH(x,z-.7));
-    if(slope>1.9)continue;
-    const shortGrass=jungleGrassRand()<.72;
-    const height=shortGrass?.34+jungleGrassRand()*.13:.52+jungleGrassRand()*.22;
-    jungleGrassData.push({x,z,height,yaw:jungleGrassRand()*Math.PI*2,width:.42+jungleGrassRand()*.28,tone:.88+jungleGrassRand()*.22});
-  }
-
-  // LOD por sectores: detalle completo cerca, densidad reducida a media distancia
-  // y ningún pasto lejano. Evita enviar las 11.200 matas a la GPU en cada fotograma.
-  const meadowLodSectors=[];
-  const sectorCols=3,sectorRows=3;
-  const sectorW=grassRadiusX*2/sectorCols,sectorD=grassRadiusZ*2/sectorRows;
-  const sectorBuckets=Array.from({length:sectorCols*sectorRows},()=>({near:[],far:[]}));
-  for(let i=0;i<jungleGrassData.length;i++){
-    const p=jungleGrassData[i];
-    const sx=Math.min(sectorCols-1,Math.floor((p.x-(grassTestCenter.x-grassRadiusX))/sectorW));
-    const sz=Math.min(sectorRows-1,Math.floor((p.z-(grassTestCenter.z-grassRadiusZ))/sectorD));
-    const bucket=sectorBuckets[sz*sectorCols+sx];
-    bucket.near.push(p);
-    if(i%5===0)bucket.far.push(p);
-  }
-  const meadowTint=new THREE.Color();
-  function buildMeadowSector(items, name, scaleFactor=1){
-    if(!items.length)return null;
-    const mesh=new THREE.InstancedMesh(gg,grassMat,items.length);
-    mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=false;
-    mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    items.forEach((p,i)=>{
-      const up=terrainNormalAt(p.x,p.z);
-      jungleQuat.setFromUnitVectors(terrainUp,up);
-      jungleQuat.multiply(new THREE.Quaternion().setFromAxisAngle(terrainUp,p.yaw));
-      junglePos.set(p.x,terrainH(p.x,p.z)-.025,p.z);
-      jungleScale.set(p.width*scaleFactor,p.height/.8*scaleFactor,p.width*scaleFactor);
-      jungleMatrix.compose(junglePos,jungleQuat,jungleScale);
-      mesh.setMatrixAt(i,jungleMatrix);
-      meadowTint.setRGB(.82*p.tone,.98*p.tone,.76*p.tone);
-      mesh.setColorAt(i,meadowTint);
-    });
-    mesh.computeBoundingSphere();
-    return mesh;
-  }
-  for(let sz=0;sz<sectorRows;sz++)for(let sx=0;sx<sectorCols;sx++){
-    const index=sz*sectorCols+sx,bucket=sectorBuckets[index];
-    const nearMesh=buildMeadowSector(bucket.near,'grass-meadow-near-'+index,1);
-    const farMesh=buildMeadowSector(bucket.far,'grass-meadow-far-'+index,.78);
-    if(nearMesh)jungleGroup.add(nearMesh);
-    if(farMesh){farMesh.visible=false;jungleGroup.add(farMesh);}
-    meadowLodSectors.push({
-      x:grassTestCenter.x-grassRadiusX+(sx+.5)*sectorW,
-      z:grassTestCenter.z-grassRadiusZ+(sz+.5)*sectorD,
-      near:nearMesh,far:farMesh
-    });
-  }
-  let meadowLodTimer=0;
+  // Sin pasto automático ni prado de prueba.
 
   let audio = null, muted = false;
   function startAudio(ctx) {
@@ -1272,19 +1143,6 @@ function create(scene, renderer, opts = {}) {
   function update(dt, time, pp, camera, stormIntensity=0) {
     const safeDt = Number.isFinite(dt) ? Math.min(dt, 0.1) : 0.016;
     const safeTime = Number.isFinite(time) ? time : 0;
-    meadowLodTimer-=safeDt;
-    if(meadowLodTimer<=0){
-      meadowLodTimer=.22;
-      const px=Number.isFinite(pp?.x)?pp.x:camera.position.x;
-      const pz=Number.isFinite(pp?.z)?pp.z:camera.position.z;
-      for(const sector of meadowLodSectors){
-        const dx=px-sector.x,dz=pz-sector.z,d2=dx*dx+dz*dz;
-        const near=d2<42*42;
-        const far=!near&&d2<88*88;
-        if(sector.near)sector.near.visible=near;
-        if(sector.far)sector.far.visible=far;
-      }
-    }
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
