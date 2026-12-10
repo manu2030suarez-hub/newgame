@@ -181,7 +181,7 @@ function terrainH(x, z) {
   const fallsBasinQ = Math.hypot((x - fallsX) / 8.6, (z - (fallsZ + .8)) / 8.0);
   h -= 2.25 * (1 - ss(.72, 1.20, fallsBasinQ));
   const fallsChannelQ = Math.hypot((x - fallsX) / 4.2, (z - (fallsShore + 4.2)) / 6.8);
-  h -= 1.65 * (1 - ss(.78, 1.24, fallsChannelQ));
+  h -= 2.8 * (1 - ss(.78, 1.24, fallsChannelQ));
 
   return h + terrainEditDeltaAt(x,z);
 }
