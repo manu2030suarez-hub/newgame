@@ -10,7 +10,7 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;min-height:100%;overflow:hidden;overscroll-behavior:none;background:#101820;color:#fff;font:14px system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Arial}
 #game{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;overflow:hidden}#game canvas{display:block;width:100%!important;height:100%!important;touch-action:none;outline:0}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}#hud{position:fixed;inset:0;pointer-events:none}
-.map-panel{position:absolute;top:16px;left:16px;width:224px;padding:10px;border:1px solid #ffffff38;border-radius:12px;background:#101820d9;backdrop-filter:blur(10px);box-shadow:0 8px 28px #0005}.map-panel b{letter-spacing:.1em;font-size:11px}.map-meta{display:flex;justify-content:space-between;color:#c0cbd3;font-size:10px;margin-top:5px}#islandMap{display:block;width:202px;height:160px;margin-top:7px;border-radius:7px;border:1px solid #ffffff25;background:#1e5269}.sub{font-size:12px;color:#c0cbd3;margin-top:4px}
+.map-panel{position:absolute;top:16px;left:16px;width:224px;padding:10px;border:1px solid #ffffff38;border-radius:14px;background:#101820d9;backdrop-filter:blur(10px);box-shadow:0 8px 28px #0005}.map-panel b{letter-spacing:.1em;font-size:11px}.map-meta{display:flex;justify-content:space-between;color:#c0cbd3;font-size:10px;margin-top:5px}#islandMap{display:block;width:202px;height:202px;margin-top:7px;border-radius:50%;border:2px solid #d6d2bd;background:#1e5269;box-shadow:0 0 0 3px #0b1720,0 5px 16px #0008}.sub{font-size:12px;color:#c0cbd3;margin-top:4px}
 #buttons{position:absolute;right:16px;top:16px;display:flex;gap:8px;pointer-events:auto}
 button{border:1px solid #ffffff40;background:#172632;color:white;border-radius:9px;padding:10px 12px;font-weight:600;cursor:pointer}
 button:hover{background:#294252}
@@ -600,29 +600,105 @@ loader.load(MODEL_PATH, async gltf => {
   setStatus('Error al cargar el modelo local.');
 });
 
-// ---------- Mini mapa: coordenadas del mundo real ----------
+// ---------- Minimapa táctico estilo battle royale: jugador fijo al centro ----------
 const mapCanvas=$('islandMap'), mapCtx=mapCanvas.getContext('2d');
-const MAP={minX:-150,maxX:150,minZ:-450,maxZ:150};
+const MAP={minX:-250,maxX:250,minZ:-155,maxZ:245};
 const mapPlayerWorld=new THREE.Vector3();
-function mapXY(x,z){return {x:THREE.MathUtils.clamp((x-MAP.minX)/(MAP.maxX-MAP.minX),0,1)*mapCanvas.width,y:THREE.MathUtils.clamp((MAP.maxZ-z)/(MAP.maxZ-MAP.minZ),0,1)*mapCanvas.height};}
+let mapTerrainCanvas=null, mapTerrainReady=false;
+const mapBaseScale=mapCanvas.width/(MAP.maxX-MAP.minX);
+function buildMapTerrain(){
+  if(!beach||mapTerrainReady)return;
+  const cv=document.createElement('canvas');cv.width=500;cv.height=400;
+  const ctx=cv.getContext('2d'),img=ctx.createImageData(cv.width,cv.height),px=img.data;
+  for(let y=0;y<cv.height;y++){
+    const z=MAP.maxZ-(y/(cv.height-1))*(MAP.maxZ-MAP.minZ);
+    for(let x=0;x<cv.width;x++){
+      const wx=MAP.minX+(x/(cv.width-1))*(MAP.maxX-MAP.minX);
+      const h=beach.heightAt(wx,z),d=beach.shoreZ(wx),idx=(y*cv.width+x)*4;
+      let r,g,bl;
+      if(h<-.35){const deep=THREE.MathUtils.clamp((-h)/12,0,1);r=19-5*deep;g=91-32*deep;bl=111-29*deep;}
+      else if(h<1.5){r=194;g=177;bl=129;}
+      else if(h<4.5){r=105;g=132;bl=78;}
+      else if(h<9){r=79;g=111;bl=65;}
+      else {r=105;g=105;bl=91;}
+      const coast=Math.abs(z-d)<2.4;
+      if(coast){r=224;g=205;bl=155;}
+      const variation=((Math.sin(wx*.21+z*.14)+Math.sin(wx*.09-z*.27))*.5)*5;
+      px[idx]=THREE.MathUtils.clamp(r+variation,0,255);
+      px[idx+1]=THREE.MathUtils.clamp(g+variation,0,255);
+      px[idx+2]=THREE.MathUtils.clamp(bl+variation,0,255);px[idx+3]=255;
+    }
+  }
+  ctx.putImageData(img,0,0);mapTerrainCanvas=cv;mapTerrainReady=true;
+}
+function mapWorldToScreen(x,z,px,pz,cs,sn,scale,w,h){
+  const dx=x-px,dz=z-pz;
+  return {x:w*.5+(dx*cs-dz*sn)*scale,y:h*.5-(dx*sn+dz*cs)*scale};
+}
+function drawMapIcon(c,x,z,icon,px,pz,cs,sn,scale,w,h,size=10){
+  const q=mapWorldToScreen(x,z,px,pz,cs,sn,scale,w,h);
+  if(q.x<-14||q.y<-14||q.x>w+14||q.y>h+14)return;
+  c.save();c.translate(q.x,q.y);
+  c.fillStyle='#102027d9';c.strokeStyle='#f7f5e9';c.lineWidth=1.5;
+  c.beginPath();c.arc(0,0,size,0,Math.PI*2);c.fill();c.stroke();
+  c.font='bold '+Math.max(9,size+1)+'px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(icon,0,.5);
+  c.restore();
+}
+function collectMapMarkers(){
+  const out=[],add=(x,z,icon,label)=>{if(Number.isFinite(x)&&Number.isFinite(z))out.push({x,z,icon,label});};
+  if(cave?.center)add(cave.center.x,cave.center.z,'⛏','Cueva');
+  if(beach?.waterfallGroup?.userData?.mapPosition){const p=beach.waterfallGroup.userData.mapPosition;add(p.x,p.z,'💧','Cascada');}
+  if(beach?.shipwreckGroup){const p=beach.shipwreckGroup.position;add(p.x,p.z,'🚢','Naufragio');}
+  for(const o of (beach?.getMapObjects?.()||[])){
+    const p=o.userData?.mapPosition||o.position,icon=o.userData?.mapIcon||'📦';
+    if(o.userData?.mapHidden)continue;
+    add(p.x,p.z,icon,o.userData?.mapLabel||'Objeto');
+  }
+  for(const p of (beach?.harvestPalms||[]))if(!p.felled)add(p.x,p.z,'🌴','Palmera');
+  for(const r of resources){if(!r||!r.parent)continue;const type=r.userData?.type;add(r.position.x,r.position.z,type==='coconut'?'🥥':type==='stone'?'🪨':'🪵','Recurso');}
+  for(const o of builtStructures)add(o.position.x,o.position.z,o.userData?.buildType==='door'?'🚪':'🏠','Construcción');
+  for(const f of campfires)if(f.root?.parent)add(f.x??f.root.position.x,f.z??f.root.position.z,'🔥','Fogata');
+  for(const a of aircraft)if(a.root?.parent)add(a.root.position.x,a.root.position.z,a.kind==='heli'?'🚁':'✈️','Aeronave');
+  for(const a of (wildlife?.animals||[])){if(a.dead||!a.root?.parent)continue;const id=a.s?.id;add(a.root.position.x,a.root.position.z,id==='bear'?'🐻':id==='cow'?'🐄':id==='shark'?'🦈':'🐾','Animal');}
+  if(mapMarker)add(mapMarker.x,mapMarker.z,'📍','Marcador');
+  return out;
+}
 function drawIslandMap(){
-  if(!beach)return;   // v38.2: el mapa se dibuja solo cuando la isla ya existe (carga diferida)
+  if(!beach)return;
+  buildMapTerrain();
   const c=mapCtx,w=mapCanvas.width,h=mapCanvas.height;c.clearRect(0,0,w,h);
-  const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#557b62');bg.addColorStop(.55,'#315f68');bg.addColorStop(1,'#17485e');c.fillStyle=bg;c.fillRect(0,0,w,h);
-  // La costa se calcula con la misma función que usa el terreno 3D.
-  c.beginPath();for(let i=0;i<=240;i++){const x=MAP.minX+(MAP.maxX-MAP.minX)*i/240,q=mapXY(x,beach.shoreZ(x));if(!i)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}c.lineTo(w,0);c.lineTo(0,0);c.closePath();c.fillStyle='#9a946b';c.fill();
-  c.beginPath();for(let i=0;i<=240;i++){const x=MAP.minX+(MAP.maxX-MAP.minX)*i/240,q=mapXY(x,beach.shoreZ(x));if(!i)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}c.strokeStyle='#e6d4a5';c.lineWidth=3;c.stroke();
-  // Aguas someras paralelas a la línea real de costa.
-  for(let band=1;band<=3;band++){c.beginPath();for(let i=0;i<=240;i++){const x=MAP.minX+(MAP.maxX-MAP.minX)*i/240,q=mapXY(x,beach.shoreZ(x)-band*6);if(!i)c.moveTo(q.x,q.y);else c.lineTo(q.x,q.y);}c.strokeStyle=`rgba(130,194,199,${.24-band*.045})`;c.lineWidth=2;c.stroke();}
-  for(let i=0;i<110;i++){const x=-143+((i*73)%286),z=beach.shoreZ(x)+25+((i*47)%115),q=mapXY(x,z);c.fillStyle=i%3?'#526f45':'#718653';c.globalAlpha=.45;c.beginPath();c.arc(q.x,q.y,2+(i%3),0,Math.PI*2);c.fill();}c.globalAlpha=1;
-  for(const a of aircraft){const ap=mapXY(a.root.position.x,a.root.position.z);if(ap.x>=0&&ap.x<=w&&ap.y>=0&&ap.y<=h){c.save();c.translate(ap.x,ap.y);c.rotate(a.direction>0?0:Math.PI);c.fillStyle=a.kind==='heli'?'#f4d28b':'#fff';c.strokeStyle='#172a30';c.lineWidth=2;c.beginPath();c.moveTo(0,-8);c.lineTo(5,6);c.lineTo(0,3);c.lineTo(-5,6);c.closePath();c.fill();c.stroke();c.restore();}}
-  if(mapMarker){const m=mapXY(mapMarker.x,mapMarker.z);c.save();c.strokeStyle='#ffdf79';c.lineWidth=3;c.beginPath();c.arc(m.x,m.y,9,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(m.x-13,m.y);c.lineTo(m.x+13,m.y);c.moveTo(m.x,m.y-13);c.lineTo(m.x,m.y+13);c.stroke();c.restore();}
-  player.getWorldPosition(mapPlayerWorld);const q=mapXY(mapPlayerWorld.x,mapPlayerWorld.z);
-  c.save();c.translate(q.x,q.y);c.rotate(-yaw);c.shadowColor='#00131a';c.shadowBlur=9;c.fillStyle='#fff';c.strokeStyle='#08232c';c.lineWidth=3;c.beginPath();c.arc(0,0,8,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.moveTo(0,-15);c.lineTo(7,-3);c.lineTo(-7,-3);c.closePath();c.fillStyle='#ffe39b';c.fill();c.restore();
-  c.fillStyle='#fff';c.font='bold 18px system-ui';c.fillText('N',w-23,22);$('mapCoords').textContent=`X: ${mapPlayerWorld.x.toFixed(0)} · Z: ${mapPlayerWorld.z.toFixed(0)}`;
+  player.getWorldPosition(mapPlayerWorld);
+  const px=mapPlayerWorld.x,pz=mapPlayerWorld.z,cs=Math.cos(yaw),sn=Math.sin(yaw);
+  const scale=Math.min(w,h)/150;
+  c.save();c.beginPath();c.arc(w/2,h/2,Math.min(w,h)*.495,0,Math.PI*2);c.clip();
+  c.fillStyle='#123e4d';c.fillRect(0,0,w,h);
+  if(mapTerrainCanvas){
+    const mapX=(px-MAP.minX)/(MAP.maxX-MAP.minX)*mapTerrainCanvas.width;
+    const mapY=(MAP.maxZ-pz)/(MAP.maxZ-MAP.minZ)*mapTerrainCanvas.height;
+    c.save();c.translate(w/2,h/2);c.rotate(-yaw);c.scale(scale/mapBaseScale,scale/mapBaseScale);
+    c.translate(-mapX,-mapY);c.drawImage(mapTerrainCanvas,0,0);c.restore();
+  }
+  // Anillos de distancia como en un minimapa táctico.
+  c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;
+  for(const metres of [25,50,75]){c.beginPath();c.arc(w/2,h/2,metres*scale,0,Math.PI*2);c.stroke();}
+  // Todos los elementos se proyectan desde su posición real del mundo 3D.
+  for(const m of collectMapMarkers())drawMapIcon(c,m.x,m.z,m.icon,px,pz,cs,sn,scale,w,h,m.label==='Objeto'?7:9);
+  // Cono de visión: el personaje queda clavado en el centro y siempre apunta hacia arriba.
+  c.save();c.translate(w/2,h/2);
+  c.fillStyle='rgba(255,229,145,.16)';c.beginPath();c.moveTo(0,0);c.arc(0,0,Math.min(w,h)*.43,-Math.PI/2-.48,-Math.PI/2+.48);c.closePath();c.fill();
+  c.fillStyle='#ffe49a';c.strokeStyle='#12242a';c.lineWidth=2.5;c.beginPath();c.moveTo(0,-13);c.lineTo(8,9);c.lineTo(0,5);c.lineTo(-8,9);c.closePath();c.fill();c.stroke();
+  c.restore();c.restore();
+  c.save();c.strokeStyle='#f0e4c2';c.lineWidth=3;c.beginPath();c.arc(w/2,h/2,Math.min(w,h)*.495,0,Math.PI*2);c.stroke();c.restore();
+  $('mapCoords').textContent='X: '+px.toFixed(0)+' · Z: '+pz.toFixed(0);
 }
 drawIslandMap();
-mapCanvas.addEventListener('mousedown',e=>{if(e.button!==1)return;e.preventDefault();const r=mapCanvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*mapCanvas.width,y=(e.clientY-r.top)/r.height*mapCanvas.height;mapMarker={x:MAP.minX+x/mapCanvas.width*(MAP.maxX-MAP.minX),z:MAP.maxZ-y/mapCanvas.height*(MAP.maxZ-MAP.minZ)};setStatus('Marcador colocado en el mapa. Pulsa la rueda sobre el mapa para cambiarlo.');drawIslandMap();});
+mapCanvas.addEventListener('mousedown',e=>{
+  if(e.button!==1)return;e.preventDefault();
+  const r=mapCanvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width*mapCanvas.width-w/2,v=(e.clientY-r.top)/r.height*mapCanvas.height-h/2;
+  const cs=Math.cos(yaw),sn=Math.sin(yaw),scale=Math.min(mapCanvas.width,mapCanvas.height)/150;
+  mapMarker={x:player.position.x+(u*cs-v*sn)/scale,z:player.position.z+(-u*sn-v*cs)/scale};
+  setStatus('Marcador colocado en el minimapa.');drawIslandMap();
+});
 mapCanvas.addEventListener('contextmenu',e=>e.preventDefault());
 
 // ---------- Huellas temporales en arena, más profundas cuando está mojada ----------
