@@ -1290,52 +1290,81 @@ function create(scene, renderer, opts = {}) {
   }
 
   // --- PASTO 3D INSTANCIADO: un único sector cercano al punto inicial ---
-  // Cada instancia es una mata formada por tres hojas cruzadas. El viento se
-  // calcula en el vertex shader: no se actualizan matrices desde JavaScript.
+  // Cada mata conserva una sola geometría compartida y tres hojas cruzadas,
+  // ahora con segmentos curvos para dar volumen sin sumar draw calls.
   const grassTimeUniform = { value: 0 };
   const grassBladePositions = [], grassBladeUvs = [], grassBladeIndices = [];
   for (let blade = 0; blade < 3; blade++) {
     const a = blade * Math.PI / 3;
     const dx = Math.cos(a), dz = Math.sin(a);
-    const w = .105, lean = .045;
+    const w = .092, lean = .052;
     const base = grassBladePositions.length / 3;
-    grassBladePositions.push(
-      -dx*w, 0, -dz*w,
-       dx*w, 0,  dz*w,
-       dx*w*.22 + dx*lean, .72, dz*w*.22 + dz*lean,
-      -dx*w*.22 + dx*lean, .72, -dz*w*.22 + dz*lean
-    );
-    grassBladeUvs.push(0,0, 1,0, 1,1, 0,1);
-    grassBladeIndices.push(base,base+1,base+2, base,base+2,base+3);
+    const rows = [
+      { y: 0, width: 1, bend: 0 },
+      { y: .24, width: .76, bend: .018 },
+      { y: .49, width: .43, bend: .062 },
+      { y: .76, width: .035, bend: .135 }
+    ];
+    for (const row of rows) {
+      const centerX = dx * (lean * row.y + row.bend);
+      const centerZ = dz * (lean * row.y + row.bend);
+      const half = w * row.width;
+      grassBladePositions.push(
+        centerX - dx * half, row.y, centerZ - dz * half,
+        centerX + dx * half, row.y, centerZ + dz * half
+      );
+      grassBladeUvs.push(0, row.y / .76, 1, row.y / .76);
+    }
+    for (let row = 0; row < rows.length - 1; row++) {
+      const v = base + row * 2;
+      grassBladeIndices.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    }
   }
   const grassBladeGeo = new THREE.BufferGeometry();
-  grassBladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassBladePositions,3));
-  grassBladeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(grassBladeUvs,2));
+  grassBladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassBladePositions, 3));
+  grassBladeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(grassBladeUvs, 2));
   grassBladeGeo.setIndex(grassBladeIndices);
   grassBladeGeo.computeVertexNormals();
+
   const grassMaterial = new THREE.MeshStandardMaterial({
-    color: 0x71964a, roughness: .94, metalness: 0, side: THREE.DoubleSide
+    color: 0xffffff, roughness: .94, metalness: 0, side: THREE.DoubleSide
   });
   grassMaterial.onBeforeCompile = shader => {
     shader.uniforms.uGrassTime = grassTimeUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uGrassTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float grassTip = uv.y * uv.y;
-        float grassPhase = uGrassTime * 1.45 + instanceMatrix[3].x * .17 + instanceMatrix[3].z * .13;
-        transformed.x += sin(grassPhase + position.x * 2.4) * .115 * grassTip;
-        transformed.z += cos(grassPhase * .83 + position.z * 2.1) * .085 * grassTip;
-      `);
+      .replace('#include <common>', '#include <common>\\nuniform float uGrassTime;\\nvarying vec3 vGrassTint;')
+      .replace('#include <begin_vertex>', [
+        '#include <begin_vertex>',
+        'vec4 grassWorld4 = modelMatrix * instanceMatrix * vec4(position, 1.0);',
+        'vec3 worldPos = grassWorld4.xyz;',
+        'float bladeHeight = clamp(uv.y, 0.0, 1.0);',
+        'float grassTip = bladeHeight * bladeHeight;',
+        'float instanceNoise = fract(sin(dot(instanceMatrix[3].xz, vec2(127.1, 311.7))) * 43758.5453);',
+        'float windPhase = uGrassTime * 1.18 + dot(worldPos.xz, vec2(0.105, 0.071)) + instanceNoise * 6.28318;',
+        'float windStrength = 0.105 + instanceNoise * 0.035;',
+        'transformed.x += sin(windPhase) * windStrength * grassTip;',
+        'transformed.z += cos(windPhase * 0.83 + 1.7) * windStrength * 0.72 * grassTip;',
+        'float heightTint = smoothstep(2.0, 20.0, worldPos.y);',
+        'vec3 lowlandGreen = vec3(0.20, 0.34, 0.105);',
+        'vec3 uplandGreen = vec3(0.25, 0.37, 0.12);',
+        'vec3 baseGreen = mix(lowlandGreen, uplandGreen, heightTint);',
+        'vec3 tipGreen = mix(vec3(0.43, 0.59, 0.20), vec3(0.52, 0.64, 0.25), heightTint);',
+        'vGrassTint = mix(baseGreen, tipGreen, smoothstep(0.02, 1.0, bladeHeight));',
+        'vGrassTint *= 0.91 + instanceNoise * 0.18;'
+      ].join('\\n'));
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\\nvarying vec3 vGrassTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\\ndiffuseColor.rgb *= vGrassTint;');
   };
-  grassMaterial.customProgramCacheKey = () => 'survival-playa-instanced-grass-wind-v1';
+  grassMaterial.customProgramCacheKey = () => 'survival-playa-instanced-grass-worldwind-gradient-v2';
 
   const grassCenter = { x: 36, z: 0 };
   const grassRadiusX = 13.5, grassRadiusZ = 12.0;
   const grassRandom = mulberry32(20261210);
   const grassMatrices = [];
   const grassDummy = new THREE.Object3D();
-  // El sector queda tierra adentro, cerca del spawn. Se descartan arena mojada,
-  // agua, pendientes fuertes y zonas ocupadas por palmeras/rocas/estructuras.
+  // Se mantiene el filtro de bioma: fuera de arena baja, agua, pendientes
+  // fuertes y zonas ocupadas por palmeras/rocas/estructuras.
   for (let attempt = 0; attempt < 9000 && grassMatrices.length < 1550; attempt++) {
     const angle = grassRandom() * Math.PI * 2;
     const radius = Math.sqrt(grassRandom());
@@ -1354,9 +1383,9 @@ function create(scene, renderer, opts = {}) {
       return Math.abs(x - c.x) < rx && Math.abs(z - c.z) < rz;
     });
     if (occupied || harvestPalms.some(p => Math.hypot(x - p.x, z - p.z) < (p.radius || 2.4))) continue;
-    const h = .48 + grassRandom() * .42;
-    const s = .72 + grassRandom() * .62;
-    grassDummy.position.set(x, y + .012, z);
+    const h = .58 + grassRandom() * .48;
+    const s = .82 + grassRandom() * .54;
+    grassDummy.position.set(x, y + .004, z);
     grassDummy.rotation.set(0, grassRandom() * Math.PI * 2, 0);
     grassDummy.scale.set(s, h, s);
     grassDummy.updateMatrix();
