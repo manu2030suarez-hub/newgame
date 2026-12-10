@@ -1332,7 +1332,7 @@ function create(scene, renderer, opts = {}) {
   grassMaterial.onBeforeCompile = shader => {
     shader.uniforms.uGrassTime = grassTimeUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nuniform float uGrassTime;\\nvarying vec3 vGrassTint;')
+      .replace('#include <common>', '#include <common>\nuniform float uGrassTime;\nvarying vec3 vGrassTint;')
       .replace('#include <begin_vertex>', [
         '#include <begin_vertex>',
         'vec4 grassWorld4 = modelMatrix * instanceMatrix * vec4(position, 1.0);',
@@ -1351,10 +1351,10 @@ function create(scene, renderer, opts = {}) {
         'vec3 tipGreen = mix(vec3(0.43, 0.59, 0.20), vec3(0.52, 0.64, 0.25), heightTint);',
         'vGrassTint = mix(baseGreen, tipGreen, smoothstep(0.02, 1.0, bladeHeight));',
         'vGrassTint *= 0.91 + instanceNoise * 0.18;'
-      ].join('\\n'));
+      ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\\nvarying vec3 vGrassTint;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\\ndiffuseColor.rgb *= vGrassTint;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrassTint;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vGrassTint;');
   };
   grassMaterial.customProgramCacheKey = () => 'survival-playa-instanced-grass-worldwind-gradient-v2';
 
