@@ -787,7 +787,7 @@ function create(scene, renderer, opts = {}) {
   waterfallGroup.name = 'coastal-waterfall';
   const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
   const fallsWaterLevel = terrainH(fallsX, fallsZ + .8) + .08;
-  const fallsEdgeZ = fallsShore + .9;
+  const fallsEdgeZ = fallsShore + 1.75;
   const fallsBottom = 0.08;
   const fallsHeight = Math.max(8, fallsWaterLevel - fallsBottom);
 
@@ -1328,7 +1328,7 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[0]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
+    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[2]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[4]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[5]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
