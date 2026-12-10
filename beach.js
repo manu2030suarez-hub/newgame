@@ -116,12 +116,12 @@ function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){cons
 // Depresión suave para la poza y un pequeño cauce que recibe la caída.
 // Se calcula dentro de terrainH para que también coincida con la colisión del jugador.
 function waterfallTerrainDeltaAt(x,z){
-  const basinQ=Math.hypot((x-76)/8.8,(z-145)/7.2);
-  const basin=-1.35*(1-ss(.72,1.12,basinQ));
-  // El pequeño desfiladero despeja la pared de roca para que la caída no quede tapada por la ladera.
-  const along=ss(130.5,133.0,z)*(1-ss(136.0,142.0,z));
-  const channelQ=Math.abs(x-76)/4.2;
-  const channel=-5.8*(1-ss(.68,1.12,channelQ))*along;
+  // Poza y cauce excavados en la ladera, a pocos metros del lateral de la cueva.
+  const basinQ=Math.hypot((x+59)/7.2,(z+30)/6.0);
+  const basin=-1.15*(1-ss(.72,1.12,basinQ));
+  const along=ss(-20.0,-23.0,z)*(1-ss(-26.5,-30.5,z));
+  const channelQ=Math.abs(x+59)/3.25;
+  const channel=-3.6*(1-ss(.68,1.12,channelQ))*along;
   return basin+channel;
 }
 
@@ -764,11 +764,14 @@ function create(scene, renderer, opts = {}) {
   // Cascada de montaña: pared rocosa irregular, cortina animada, poza y rocío ligero.
   const waterfallGroup = new THREE.Group();
   waterfallGroup.name = 'mountain-waterfall';
+  waterfallGroup.userData.mapIcon='💧';
+  waterfallGroup.userData.mapLabel='Cascada';
+  waterfallGroup.userData.mapPosition={x:-59,z:-30};
   scene.add(waterfallGroup);
-  const waterfallX=76, waterfallFaceZ=134.0, poolX=76, poolZ=145;
+  const waterfallX=-59, waterfallFaceZ=-23.2, poolX=-59, poolZ=-30;
   const poolY=terrainH(poolX,poolZ)+.20;
-  const fallTop=terrainH(waterfallX,128)+.65, fallBottom=poolY+.28;
-  const cliffW=15.5, cliffCols=18, cliffRows=12, cliffPos=[], cliffUv=[], cliffIdx=[];
+  const fallTop=terrainH(waterfallX,-20)+.75, fallBottom=poolY+.30;
+  const cliffW=9.2, cliffCols=18, cliffRows=14, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
     const v=j/cliffRows;
     for(let i=0;i<=cliffCols;i++){
@@ -804,7 +807,7 @@ function create(scene, renderer, opts = {}) {
     boulder.updateMatrixWorld(true);rockMeshes.push(boulder);
   }
 
-  const fallGeo=new THREE.PlaneGeometry(6.2,Math.max(2,fallTop-fallBottom),18,32);
+  const fallGeo=new THREE.PlaneGeometry(4.3,Math.max(2,fallTop-fallBottom),18,36);
   const fallMat=new THREE.ShaderMaterial({
     uniforms:{uTime:{value:0}},
     vertexShader:`uniform float uTime;varying vec2 vUv;
@@ -829,7 +832,7 @@ function create(scene, renderer, opts = {}) {
   });
   const fallSheet=new THREE.Mesh(fallGeo,fallMat);
   fallSheet.name='waterfall-flow';
-  fallSheet.position.set(waterfallX, (fallTop+fallBottom)*.5, waterfallFaceZ-.24);
+  fallSheet.position.set(waterfallX, (fallTop+fallBottom)*.5, waterfallFaceZ-.30);
   waterfallGroup.add(fallSheet);
 
   const poolGeo=new THREE.CircleGeometry(1,64);
@@ -849,11 +852,11 @@ function create(scene, renderer, opts = {}) {
   });
   const pool=new THREE.Mesh(poolGeo,poolMat);
   pool.name='waterfall-natural-pool';pool.rotation.x=-Math.PI/2;
-  pool.position.set(poolX,poolY,poolZ);pool.scale.set(8.6,6.8,1);
+  pool.position.set(poolX,poolY,poolZ);pool.scale.set(6.9,5.6,1);
   waterfallGroup.add(pool);
 
-  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(2.35,.10,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.66}));
-  impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ-4.8);waterfallGroup.add(impactRing);
+  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.75,.09,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.66}));
+  impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+1.0);waterfallGroup.add(impactRing);
 
   const sprayCount=54,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
   sprayGeo.setAttribute('position',new THREE.BufferAttribute(sprayPositions,3));
@@ -866,8 +869,8 @@ function create(scene, renderer, opts = {}) {
       const phase=(time*.72+i/sprayCount)%1, a=i*2.399963;
       const radius=.45+phase*2.8;
       p[i*3]=poolX+Math.cos(a+time*.22)*radius;
-      p[i*3+1]=poolY+.22+Math.sin(phase*Math.PI)*1.35;
-      p[i*3+2]=poolZ-4.8+Math.sin(a+time*.22)*radius*.62;
+      p[i*3+1]=poolY+.22+Math.sin(phase*Math.PI)*1.15;
+      p[i*3+2]=poolZ+1.0+Math.sin(a+time*.22)*radius*.58;
     }
     sprayGeo.attributes.position.needsUpdate=true;
     const pulse=1+.10*Math.sin(time*2.1);
@@ -1306,7 +1309,7 @@ function create(scene, renderer, opts = {}) {
 
   function consumeWaveImpact(){const v=waveImpactPending;waveImpactPending=null;return v;}
   // Objetos GLB del mapa compartido: se cargan para todos los jugadores.
-  const sharedMapGroup = new THREE.Group(); sharedMapGroup.name = 'shared-map-objects'; scene.add(sharedMapGroup);
+  const sharedMapGroup = new THREE.Group(); sharedMapGroup.name = 'shared-map-objects'; sharedMapGroup.userData.mapGroup=true; scene.add(sharedMapGroup);
   const sharedMapLoader = opts.gltfLoader || new GLTFLoader();
   for (const item of (Array.isArray(opts.mapData?.objects) ? opts.mapData.objects : [])) {
     if (!item || typeof item.url !== 'string') continue;
@@ -1334,7 +1337,7 @@ function create(scene, renderer, opts = {}) {
     if(item.url==='__original_palm_v1__'){attach(buildSharedOriginalPalm(item.seed||101));continue;}
     sharedMapLoader.load(item.url,gltf=>{const root=new THREE.Group();root.add(gltf.scene);attach(root);},undefined,err=>console.warn('No se pudo cargar objeto del mapa compartido:',item.url,err));
   }
-  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
+  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup, getMapObjects:()=>sharedMapGroup.children, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
 }
 
