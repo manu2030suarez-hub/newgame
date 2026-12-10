@@ -835,36 +835,11 @@ function create(scene, renderer, opts = {}) {
   }
 
   // --- BIOMAS Y LUGARES DIFERENCIADOS DE LA ISLA ---
-  // Los árboles y palmeras grandes siguen siendo colocación manual desde el editor.
-  // Aquí solo se añaden elementos de bajo coste, senderos y puntos de referencia.
+  // Árboles y palmeras grandes: colocación manual desde el editor.
+  // No se dibujan senderos marrones superpuestos sobre el terreno.
   const biomeGroup = new THREE.Group();
   biomeGroup.name = 'island-biome-landmarks';
   scene.add(biomeGroup);
-
-  const trailMat = new THREE.MeshStandardMaterial({ color:0x66503a, roughness:1, polygonOffset:true, polygonOffsetFactor:-1 });
-  function addTerrainTrail(points, width, name) {
-    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0],0,p[1])));
-    const steps = 100, positions = [], indices = [];
-    for(let i=0;i<=steps;i++){
-      const t=i/steps, p=curve.getPoint(t), tangent=curve.getTangent(t).normalize();
-      const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
-      for(const sign of [-1,1]){
-        const x=p.x+side.x*width*.5*sign, z=p.z+side.z*width*.5*sign;
-        positions.push(x,terrainH(x,z)+.055,z);
-      }
-      if(i<steps){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
-    }
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    geo.setIndex(indices);geo.computeVertexNormals();
-    const mesh=new THREE.Mesh(geo,trailMat);mesh.name=name;mesh.frustumCulled=false;
-    biomeGroup.add(mesh);
-  }
-
-  // Sendero principal: bahía -> selva -> meseta de ruinas.
-  addTerrainTrail([[10,-31],[1,-12],[-18,5],[-42,24],[-68,43],[-54,65],[-20,84],[18,105],[58,126]],2.15,'trail-bay-jungle-ruins');
-  // Ramal hacia el mirador occidental.
-  addTerrainTrail([[-68,43],[-91,48],[-112,58],[-124,73]],1.8,'trail-western-wind-lookout');
 
   // Playa principal: pequeño campamento de deriva, separado del barco naufragado.
   const driftwoodMat=new THREE.MeshStandardMaterial({color:0x705039,roughness:.96});
