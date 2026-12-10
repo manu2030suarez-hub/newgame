@@ -480,12 +480,12 @@ async function initializeWorld(){
   animalSound: (species,pos,distance) => playAnimalCall(species,pos,distance)
 });
  worldInitialized=true;
- // Inicio junto a la cascada, sobre terreno firme al borde de la poza.
- const waterfallX=-40,waterfallZ=-51.5;
- const spawnX=-31.5,spawnZ=-49.5;
+ // Inicio en la orilla arenosa, junto a la poza y mirando la cascada y el canal al mar.
+ const waterfallX=76,waterfallZ=-23.0;
+ const spawnX=85.5,spawnZ=-22.0;
  const spawnY=beach.surfaceHeightAt?beach.surfaceHeightAt(spawnX,spawnZ):beach.heightAt(spawnX,spawnZ);
  player.position.set(spawnX,spawnY+.08,spawnZ);
- player.rotation.set(0,Math.atan2(waterfallX-spawnX,waterfallZ-spawnZ),0);yaw=player.rotation.y;pitch=-.10;onGround=true;vy=0;fallMode='none';
+ player.rotation.set(0,Math.atan2(waterfallX-spawnX,-20.2-spawnZ),0);yaw=player.rotation.y;pitch=-.10;onGround=true;vy=0;fallMode='none';
  wildlife.populateIsland?.(6);
  camera.position.set(spawnX+5.5,spawnY+4.0,spawnZ+7.0);camera.lookAt(spawnX-1.8,spawnY+1.5,spawnZ-1.2);$('loading').style.display='none';
 }

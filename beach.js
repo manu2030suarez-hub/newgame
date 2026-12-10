@@ -113,16 +113,19 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
 
 let activeTerrainEdits = [];
 function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
-// Depresión suave para la poza y un pequeño cauce que recibe la caída.
-// Se calcula dentro de terrainH para que también coincida con la colisión del jugador.
+// Pequeño escalón de arena en la costa oriental, poza y cauce que llega al océano.
 function waterfallTerrainDeltaAt(x,z){
-  // Cauce excavado en la ladera lateral de la cueva; termina en una poza abierta.
-  const basinQ=Math.hypot((x+40)/7.2,(z+51.5)/5.6);
-  const basin=-.85*(1-ss(.72,1.12,basinQ));
-  const along=(1-ss(-44.0,-41.5,z))*ss(-50.5,-47.5,z);
-  const channelQ=Math.abs(x+40)/3.15;
-  const channel=-3.9*(1-ss(.68,1.12,channelQ))*along;
-  return basin+channel;
+  const bluffQ=Math.hypot((x-76)/8.8,(z+18.2)/3.9);
+  const bluff=6.0*(1-ss(.62,1.12,bluffQ));
+  const upperQ=Math.abs(x-76)/2.15;
+  const upperAlong=(1-ss(-13.0,-10.5,z))*ss(-20.0,-17.8,z);
+  const upperChannel=-.48*(1-ss(.72,1.18,upperQ))*upperAlong;
+  const basinQ=Math.hypot((x-76)/5.7,(z+23.0)/4.1);
+  const basin=-.82*(1-ss(.70,1.12,basinQ));
+  const lowerAlong=(1-ss(-36.5,-33.5,z))*ss(-25.0,-22.0,z);
+  const lowerQ=Math.abs(x-76)/2.9;
+  const lowerChannel=-.42*(1-ss(.68,1.16,lowerQ))*lowerAlong;
+  return bluff+upperChannel+basin+lowerChannel;
 }
 
 function terrainH(x, z) {
@@ -761,28 +764,27 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // Cascada de montaña: pared rocosa irregular, cortina animada, poza y rocío ligero.
+  // Cascada costera oriental: cae desde un pequeño escalón de arena y desemboca en el mar.
   const waterfallGroup = new THREE.Group();
   waterfallGroup.name = 'mountain-waterfall';
   waterfallGroup.userData.mapIcon='💧';
   waterfallGroup.userData.mapLabel='Cascada';
-  waterfallGroup.userData.mapPosition={x:-40,z:-50.5};
+  waterfallGroup.userData.mapPosition={x:76,z:-23};
   scene.add(waterfallGroup);
-  // La cascada queda en el flanco exterior de la montaña, a un costado de la cueva.
-  // El cauce desciende desde la ladera hasta una poza independiente de la entrada.
-  const waterfallX=-40, waterfallFaceZ=-48.2, poolX=-40, poolZ=-51.5;
-  const poolY=terrainH(poolX,poolZ)+.22;
-  const fallTop=Math.max(terrainH(waterfallX,-44)+1.35,poolY+4.2), fallBottom=poolY+.38;
-  const cliffW=11.5, cliffCols=24, cliffRows=18, cliffPos=[], cliffUv=[], cliffIdx=[];
+  const waterfallX=76, waterfallFaceZ=-20.35, poolX=76, poolZ=-23.0;
+  const poolY=terrainH(poolX,poolZ)+.20;
+  const fallTop=terrainH(waterfallX,-16.0)+.18;
+  const fallBottom=poolY+.28;
+  const cliffW=10.4, cliffCols=24, cliffRows=16, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
     const v=j/cliffRows;
     for(let i=0;i<=cliffCols;i++){
       const u=i/cliffCols, x=waterfallX+(u-.5)*cliffW;
       const edge=Math.abs(u-.5)*2;
-      const y=THREE.MathUtils.lerp(fallBottom-.25,fallTop+.6,v)
-        +Math.sin(u*17.0+j*1.7)*.22+Math.sin(u*31.0-j*2.4)*.10;
-      const z=waterfallFaceZ+edge*.75+Math.sin(u*12+j*2.1)*.28;
-      cliffPos.push(x,y,z); cliffUv.push(u,v);
+      const y=THREE.MathUtils.lerp(fallBottom-.18,fallTop+.22,v)
+        +Math.sin(u*15.0+j*1.55)*.13+Math.sin(u*29.0-j*2.2)*.065;
+      const z=waterfallFaceZ+edge*.48+Math.sin(u*11+j*1.8)*.16;
+      cliffPos.push(x,y,z);cliffUv.push(u,v);
     }
   }
   for(let j=0;j<cliffRows;j++)for(let i=0;i<cliffCols;i++){
@@ -793,48 +795,86 @@ function create(scene, renderer, opts = {}) {
   cliffGeo.setAttribute('position',new THREE.Float32BufferAttribute(cliffPos,3));
   cliffGeo.setAttribute('uv',new THREE.Float32BufferAttribute(cliffUv,2));
   cliffGeo.setIndex(cliffIdx);cliffGeo.computeVertexNormals();
-  const cliff=new THREE.Mesh(cliffGeo,rockMat);
-  cliff.name='waterfall-rock-face';cliff.castShadow=true;cliff.receiveShadow=true;
-  waterfallGroup.add(cliff);cliff.updateMatrixWorld(true);rockMeshes.push(cliff);
+  // El frente de la caída es arena erosionada, no una pared de roca.
+  const cliff=new THREE.Mesh(cliffGeo,sandMat);
+  cliff.name='waterfall-sandy-bank';cliff.castShadow=true;cliff.receiveShadow=true;
+  waterfallGroup.add(cliff);
 
-  // Grandes bloques laterales integrados en la pared, sin llenar de objetos la escena.
-  for(let i=0;i<8;i++){
-    const side=i<4?-1:1, k=i%4, x=waterfallX+side*(5.2+k*.85);
-    const z=waterfallFaceZ+.15+(k%2)*.55;
-    const h=1.7+(k%3)*.72, w=1.5+(k%2)*.7;
-    const boulder=new THREE.Mesh(rockGeo,wetRockMat);
-    boulder.position.set(x,fallBottom+(k+.55)*(fallTop-fallBottom)/4,z);
-    boulder.scale.set(w,h,.72);boulder.rotation.set(.12*(k-1),k*.7,.18*side);
-    boulder.castShadow=true;boulder.receiveShadow=true;waterfallGroup.add(boulder);
-    boulder.updateMatrixWorld(true);rockMeshes.push(boulder);
+  // Solo unas pocas piedras pequeñas en los bordes del salto.
+  for(const side of [-1,1]){
+    for(let k=0;k<2;k++){
+      const x=waterfallX+side*(4.7+k*.65),z=waterfallFaceZ+.12+k*.34;
+      const stone=new THREE.Mesh(rockGeo,wetRockMat);
+      stone.position.set(x,fallBottom+(k+.55)*(fallTop-fallBottom)/2,z);
+      stone.scale.set(.72+k*.18,.42+k*.12,.48);
+      stone.rotation.set(.1,k*.8,side*.12);
+      stone.castShadow=true;stone.receiveShadow=true;waterfallGroup.add(stone);
+    }
   }
 
-  const fallGeo=new THREE.PlaneGeometry(5.1,Math.max(3,fallTop-fallBottom),22,48);
+  // Agua que baja por el cauce superior hasta el borde de arena.
+  function makeWaterRibbon(zStart,zEnd,width,segments,baseOffset){
+    const positions=[],uvs=[],indices=[];
+    for(let j=0;j<=segments;j++){
+      const t=j/segments,z=zStart+(zEnd-zStart)*t;
+      const w=width*(.88+.12*Math.sin(t*Math.PI*3));
+      for(let side=0;side<2;side++){
+        const x=waterfallX+(side===0?-1:1)*w*.5;
+        const y=Math.max(.055,terrainH(x,z)+baseOffset);
+        positions.push(x,y,z);uvs.push(side,t);
+      }
+    }
+    for(let j=0;j<segments;j++){
+      const a=j*2,b=a+2;indices.push(a,b,a+1,a+1,b,b+1);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    g.setIndex(indices);g.computeVertexNormals();return g;
+  }
+  const streamMat=new THREE.ShaderMaterial({
+    uniforms:{uTime:{value:0}},
+    vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`uniform float uTime;varying vec2 vUv;
+      void main(){
+        float rip=sin(vUv.y*92.0-uTime*3.8+sin(vUv.x*9.0)*1.8);
+        float glint=smoothstep(.48,.92,rip)*.28;
+        vec3 c=mix(vec3(.035,.34,.40),vec3(.48,.86,.86),glint);
+        gl_FragColor=vec4(c,.82);
+      }`,
+    transparent:true,depthWrite:false,side:THREE.DoubleSide
+  });
+  const upperStream=new THREE.Mesh(makeWaterRibbon(-13.0,-20.1,2.15,30,.09),streamMat);
+  upperStream.name='waterfall-upper-stream';waterfallGroup.add(upperStream);
+  const lowerStream=new THREE.Mesh(makeWaterRibbon(-23.4,-37.2,2.7,42,.12),streamMat);
+  lowerStream.name='waterfall-channel-to-sea';waterfallGroup.add(lowerStream);
+
+  const fallGeo=new THREE.PlaneGeometry(4.7,Math.max(2,fallTop-fallBottom),22,44);
   const fallMat=new THREE.ShaderMaterial({
     uniforms:{uTime:{value:0}},
     vertexShader:`uniform float uTime;varying vec2 vUv;
       void main(){vUv=uv;vec3 p=position;
-        p.x+=sin(uv.y*18.0-uTime*2.2)*.055+sin(uv.y*39.0-uTime*3.1)*.022;
-        p.z+=sin(uv.y*13.0-uTime*2.0)*.035;
+        p.x+=sin(uv.y*18.0-uTime*2.5)*.06+sin(uv.y*39.0-uTime*3.2)*.025;
+        p.z+=sin(uv.y*13.0-uTime*2.2)*.04;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}`,
     fragmentShader:`uniform float uTime;varying vec2 vUv;
       float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
         return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
       void main(){
-        float flow=noise(vec2(vUv.x*9.0+sin(vUv.y*8.0-uTime)*.35,vUv.y*25.0-uTime*3.8));
-        float streak=smoothstep(.18,.82,flow)*.28;
-        float edge=smoothstep(0.0,.10,vUv.x)*(1.0-smoothstep(.90,1.0,vUv.x));
-        float bottom=smoothstep(.68,1.0,vUv.y);
-        float alpha=(.46+streak+bottom*.22)*edge;
-        vec3 water=mix(vec3(.20,.72,.78),vec3(.83,.96,.96),clamp(streak+bottom*.55,0.0,.82));
+        float flow=noise(vec2(vUv.x*10.0+sin(vUv.y*8.0-uTime)*.4,vUv.y*29.0-uTime*4.2));
+        float streak=smoothstep(.18,.78,flow)*.38;
+        float edge=smoothstep(0.0,.08,vUv.x)*(1.0-smoothstep(.92,1.0,vUv.x));
+        float strands=.5+.5*sin(vUv.x*85.0+sin(vUv.y*9.0-uTime*2.0)*3.0);
+        float alpha=(.58+streak+strands*.12)*edge;
+        vec3 water=mix(vec3(.12,.58,.65),vec3(.88,.98,.98),clamp(streak+strands*.24,0.0,.9));
         gl_FragColor=vec4(water,alpha);
       }`,
     transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
   const fallSheet=new THREE.Mesh(fallGeo,fallMat);
   fallSheet.name='waterfall-flow';
-  fallSheet.position.set(waterfallX, (fallTop+fallBottom)*.5, waterfallFaceZ-.34);
+  fallSheet.position.set(waterfallX,(fallTop+fallBottom)*.5,waterfallFaceZ-.28);
   waterfallGroup.add(fallSheet);
 
   const poolGeo=new THREE.CircleGeometry(1,64);
@@ -842,42 +882,44 @@ function create(scene, renderer, opts = {}) {
     uniforms:{uTime:{value:0}},
     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`uniform float uTime;varying vec2 vUv;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
       void main(){vec2 p=(vUv-.5)*2.0;float r=length(p);
-        float ripple=sin(r*35.0-uTime*3.0)+.35*sin(r*61.0-uTime*4.4);
-        float caustic=sin(p.x*17.0+p.y*11.0+uTime)*sin(p.y*19.0-p.x*13.0-uTime*1.2);
+        float ripple=sin(r*34.0-uTime*3.2)+.32*sin(r*59.0-uTime*4.6);
+        float foam=1.0-smoothstep(.12,.34,r);
         float edge=1.0-smoothstep(.82,1.0,r);
-        vec3 col=mix(vec3(.025,.24,.29),vec3(.10,.53,.57),.5+.22*ripple+.12*caustic);
-        gl_FragColor=vec4(col,edge*.88);
+        vec3 col=mix(vec3(.025,.24,.29),vec3(.12,.58,.62),.52+.20*ripple);
+        col=mix(col,vec3(.82,.96,.94),foam*.55);
+        gl_FragColor=vec4(col,edge*.84);
       }`,
     transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
   const pool=new THREE.Mesh(poolGeo,poolMat);
   pool.name='waterfall-natural-pool';pool.rotation.x=-Math.PI/2;
-  pool.position.set(poolX,poolY,poolZ);pool.scale.set(7.2,5.9,1);
+  pool.position.set(poolX,poolY,poolZ);pool.scale.set(5.6,4.1,1);
   waterfallGroup.add(pool);
 
-  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.75,.09,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.66}));
-  impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+1.0);waterfallGroup.add(impactRing);
+  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.55,.08,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.62}));
+  impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+.25);waterfallGroup.add(impactRing);
+  const mouthFoam=new THREE.Mesh(new THREE.CircleGeometry(1,40),new THREE.MeshBasicMaterial({color:0xeafafa,transparent:true,opacity:.38,depthWrite:false}));
+  mouthFoam.rotation.x=-Math.PI/2;mouthFoam.position.set(poolX,Math.max(.065,terrainH(poolX,-35.8)+.14),-35.8);mouthFoam.scale.set(2.4,1.0,1);waterfallGroup.add(mouthFoam);
 
-  const sprayCount=78,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
+  const sprayCount=72,sprayPositions=new Float32Array(sprayCount*3),sprayGeo=new THREE.BufferGeometry();
   sprayGeo.setAttribute('position',new THREE.BufferAttribute(sprayPositions,3));
-  const sprayMat=new THREE.PointsMaterial({color:0xe7ffff,size:.16,transparent:true,opacity:.72,depthWrite:false,sizeAttenuation:true});
+  const sprayMat=new THREE.PointsMaterial({color:0xe7ffff,size:.14,transparent:true,opacity:.68,depthWrite:false,sizeAttenuation:true});
   const spray=new THREE.Points(sprayGeo,sprayMat);spray.name='waterfall-mist';waterfallGroup.add(spray);
   function updateWaterfall(time){
-    fallMat.uniforms.uTime.value=time;poolMat.uniforms.uTime.value=time;
+    fallMat.uniforms.uTime.value=time;poolMat.uniforms.uTime.value=time;streamMat.uniforms.uTime.value=time;
     const p=sprayGeo.attributes.position.array;
     for(let i=0;i<sprayCount;i++){
-      const phase=(time*.72+i/sprayCount)%1, a=i*2.399963;
-      const radius=.55+phase*3.2;
-      p[i*3]=poolX+Math.cos(a+time*.22)*radius;
-      p[i*3+1]=poolY+.24+Math.sin(phase*Math.PI)*1.55;
-      p[i*3+2]=poolZ+1.0+Math.sin(a+time*.22)*radius*.58;
+      const phase=(time*.68+i/sprayCount)%1,a=i*2.399963;
+      const radius=.45+phase*2.5;
+      p[i*3]=poolX+Math.cos(a+time*.2)*radius;
+      p[i*3+1]=poolY+.2+Math.sin(phase*Math.PI)*1.2;
+      p[i*3+2]=poolZ+.3+Math.sin(a+time*.2)*radius*.55;
     }
     sprayGeo.attributes.position.needsUpdate=true;
-    const pulse=1+.10*Math.sin(time*2.1);
+    const pulse=1+.09*Math.sin(time*2.0);
     impactRing.scale.set(pulse,pulse,pulse);
-    impactRing.material.opacity=.48+.16*Math.sin(time*2.7);
+    impactRing.material.opacity=.46+.15*Math.sin(time*2.5);
   }
   waterfallGroup.userData.update=updateWaterfall;
   updateWaterfall(0);
