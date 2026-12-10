@@ -113,19 +113,24 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
 
 let activeTerrainEdits = [];
 function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
-// Relieve de cascada rehecho desde cero: meseta costera, canal alto, labio y poza inferior.
+// Terraza costera ancha y baja, integrada en la isla: no crea un cono ni una montaña.
+ // La meseta es una plataforma alargada; el canal la atraviesa y termina en un corte hacia el mar bajo.
 function waterfallTerrainDeltaAt(x,z){
-  const q=Math.hypot((x-76)/14.0,(z+12.5)/12.5);
-  const plateau=9.2*(1-ss(.72,1.20,q));
-  const channelQ=Math.abs(x-76)/2.65;
-  const channelAlong=(1-ss(-7.0,-4.8,z))*ss(-20.8,-18.7,z);
-  const channel=-4.8*(1-ss(.72,1.18,channelQ))*channelAlong;
-  const basinQ=Math.hypot((x-76)/5.8,(z+23.0)/4.3);
-  const basin=-8.2*(1-ss(.70,1.14,basinQ));
-  const outletAlong=(1-ss(-36.5,-33.5,z))*ss(-25.0,-22.0,z);
-  const outletQ=Math.abs(x-76)/3.0;
-  const outlet=-.45*(1-ss(.68,1.16,outletQ))*outletAlong;
-  return plateau+channel+basin+outlet;
+  const dx=Math.abs(x-76);
+  const dz=Math.abs(z+13.5);
+  const shelfX=1-ss(22,38,dx);
+  const shelfZ=1-ss(10,18,dz);
+  const coastalShelf=6.45*shelfX*shelfZ;
+
+  // Canal somero excavado dentro de la propia meseta, bajo la lámina de agua superior.
+  const channelAcross=1-ss(2.4,5.0,dx);
+  const channelAlong=(1-ss(-5.0,-2.5,z))*ss(-22.5,-19.5,z);
+  const channel=-.95*channelAcross*channelAlong;
+
+  // Cuenca sumergida al pie del borde: queda por debajo del océano normal (y=0).
+  const basinQ=Math.hypot((x-76)/7.2,(z+23.0)/4.8);
+  const lowerSeaBasin=-8.5*(1-ss(.72,1.22,basinQ));
+  return coastalShelf+channel+lowerSeaBasin;
 }
 
 function terrainH(x, z) {
@@ -767,7 +772,7 @@ function create(scene, renderer, opts = {}) {
   // CASCADA NUEVA: una ensenada del propio mar sobre una terraza natural elevada.
   // La geometría del terreno se define en waterfallTerrainDeltaAt y también alimenta las colisiones.
   const waterfallGroup = new THREE.Group();
-  waterfallGroup.name = 'mountain-waterfall';
+  waterfallGroup.name = 'coastal-terrace-waterfall';
   waterfallGroup.userData.mapIcon='💧';
   waterfallGroup.userData.mapLabel='Cascada';
   waterfallGroup.userData.mapPosition={x:76,z:-23};
@@ -775,7 +780,7 @@ function create(scene, renderer, opts = {}) {
 
   const waterfallX=76, lipZ=-20.25, poolX=76, poolZ=-23.0;
   const seaLevelTop=6.65;
-  const poolY=Math.max(.18,terrainH(poolX,poolZ)+.16);
+  const poolY=.045; // la poza coincide con el nivel del mar inferior.
   const fallTop=seaLevelTop, fallBottom=poolY+.18;
   const cliffW=10.8, cliffCols=28, cliffRows=18, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
