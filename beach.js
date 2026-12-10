@@ -113,25 +113,19 @@ export function caveSandCoverHeightAt(x, z, cx = CAVE_DEFAULT_X, cz = null) {
 
 let activeTerrainEdits = [];
 function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){const r=Math.max(.1,Number(e.radius)||1),q=Math.hypot(x-e.x,z-e.z)/r;if(q<1){const f=1-q*q*(3-2*q);d+=(Number(e.amount)||0)*f;}}return d;}
-// Pequeño escalón de arena en la costa oriental, poza y cauce que llega al océano.
+// Terraza costera elevada: el propio mar ocupa una ensenada alta y cae por su borde.
 function waterfallTerrainDeltaAt(x,z){
-  const bluffQ=Math.hypot((x-76)/8.8,(z+12.5)/9.2);
-  const bluff=6.0*(1-ss(.62,1.12,bluffQ));
-  // Nacimiento elevado: pequeña cubeta alimentada por un brazo de agua que llega desde el interior.
-  const sourceQ=Math.hypot((x-76)/4.4,(z+6.6)/3.1);
-  const sourceBasin=-.58*(1-ss(.72,1.18,sourceQ));
-  const inletQ=Math.abs(x-76)/1.65;
-  const inletAlong=(1-ss(-3.4,-1.2,z))*ss(-8.8,-7.0,z);
-  const inletChannel=-.34*(1-ss(.72,1.18,inletQ))*inletAlong;
-  const upperQ=Math.abs(x-76)/2.15;
-  const upperAlong=(1-ss(-8.5,-6.0,z))*ss(-20.0,-17.8,z);
-  const upperChannel=-.48*(1-ss(.72,1.18,upperQ))*upperAlong;
+  const bluffQ=Math.hypot((x-76)/13.2,(z+12.5)/11.8);
+  const bluff=8.4*(1-ss(.66,1.16,bluffQ));
+  // Lecho suave bajo la ensenada alta y poza natural al pie de la caída.
+  const upperBedQ=Math.hypot((x-76)/7.8,(z+10.5)/8.2);
+  const upperBed=-.42*(1-ss(.72,1.14,upperBedQ));
   const basinQ=Math.hypot((x-76)/5.7,(z+23.0)/4.1);
   const basin=-.82*(1-ss(.70,1.12,basinQ));
   const lowerAlong=(1-ss(-36.5,-33.5,z))*ss(-25.0,-22.0,z);
   const lowerQ=Math.abs(x-76)/2.9;
   const lowerChannel=-.42*(1-ss(.68,1.16,lowerQ))*lowerAlong;
-  return bluff+sourceBasin+inletChannel+upperChannel+basin+lowerChannel;
+  return bluff+upperBed+basin+lowerChannel;
 }
 
 function terrainH(x, z) {
@@ -779,7 +773,7 @@ function create(scene, renderer, opts = {}) {
   scene.add(waterfallGroup);
   const waterfallX=76, waterfallFaceZ=-20.35, poolX=76, poolZ=-23.0;
   const poolY=terrainH(poolX,poolZ)+.20;
-  const fallTop=terrainH(waterfallX,-19.9)+.14;
+  const fallTop=7.55; // misma cota que la superficie de la ensenada marina elevada
   const fallBottom=poolY+.28;
   const cliffW=10.4, cliffCols=24, cliffRows=16, cliffPos=[], cliffUv=[], cliffIdx=[];
   for(let j=0;j<=cliffRows;j++){
@@ -818,7 +812,7 @@ function create(scene, renderer, opts = {}) {
     }
   }
 
-  // Agua que baja por el cauce superior hasta el borde de arena.
+  // Cauce inferior: desde la poza, el agua vuelve a unirse al océano normal.
   function makeWaterRibbon(zStart,zEnd,width,segments,baseOffset){
     const positions=[],uvs=[],indices=[];
     for(let j=0;j<=segments;j++){
@@ -850,9 +844,34 @@ function create(scene, renderer, opts = {}) {
       }`,
     transparent:true,depthWrite:false,side:THREE.DoubleSide
   });
-  // Brazo de agua que alimenta la cubeta elevada y continúa sin cortes hasta el borde.
-  const upperStream=new THREE.Mesh(makeWaterRibbon(-3.2,-20.1,2.15,48,.09),streamMat);
-  upperStream.name='waterfall-upper-stream';waterfallGroup.add(upperStream);
+  // La fuente no es una poza añadida: es una extensión elevada del mar, con costa irregular.
+  const inletShape=new THREE.Shape();
+  inletShape.moveTo(68,3.0);
+  inletShape.bezierCurveTo(65,6.0,66,12.0,69,15.0);
+  inletShape.bezierCurveTo(72,18.0,81,18.0,85,15.0);
+  inletShape.bezierCurveTo(89,12.0,88,6.0,84,3.0);
+  inletShape.bezierCurveTo(82,1.0,80,0.0,81,-1.0);
+  inletShape.bezierCurveTo(84,-3.0,85,-7.0,84,-10.0);
+  inletShape.bezierCurveTo(83,-13.0,80,-16.0,78,-18.6);
+  inletShape.lineTo(74,-18.6);
+  inletShape.bezierCurveTo(72,-15.0,69,-12.0,68,-8.0);
+  inletShape.bezierCurveTo(67,-5.0,69,-2.0,71,0.0);
+  inletShape.bezierCurveTo(72,1.2,70,2.0,68,3.0);
+  const inletGeo=new THREE.ShapeGeometry(inletShape,48);
+  inletGeo.rotateX(-Math.PI/2);
+  const raisedSeaMat=waterMat.clone();
+  raisedSeaMat.uniforms.uTime=uTime;
+  const raisedSea=new THREE.Mesh(inletGeo,raisedSeaMat);
+  raisedSea.name='raised-sea-inlet';
+  raisedSea.position.set(0,fallTop,0);
+  raisedSea.renderOrder=3;raisedSea.frustumCulled=false;
+  waterfallGroup.add(raisedSea);
+
+  // Espuma fina en el labio: marca el punto donde el mar elevado se precipita.
+  const lipFoam=new THREE.Mesh(new THREE.TorusGeometry(4.0,.10,6,64),new THREE.MeshBasicMaterial({color:0xe9ffff,transparent:true,opacity:.55,depthWrite:false}));
+  lipFoam.rotation.x=Math.PI/2;lipFoam.position.set(waterfallX,fallTop-.015,waterfallFaceZ+.1);
+  lipFoam.scale.set(1.18,.58,1);waterfallGroup.add(lipFoam);
+
   const lowerStream=new THREE.Mesh(makeWaterRibbon(-23.4,-37.2,2.7,42,.12),streamMat);
   lowerStream.name='waterfall-channel-to-sea';waterfallGroup.add(lowerStream);
 
@@ -903,17 +922,6 @@ function create(scene, renderer, opts = {}) {
   pool.name='waterfall-natural-pool';pool.rotation.x=-Math.PI/2;
   pool.position.set(poolX,poolY,poolZ);pool.scale.set(5.6,4.1,1);
   waterfallGroup.add(pool);
-
-  // Laguna de nacimiento sobre la cornisa: el arroyo sale de aquí, no aparece en mitad del aire.
-  const sourceX=76,sourceZ=-6.6,sourceY=terrainH(sourceX,sourceZ)+.13;
-  const sourceBowl=new THREE.Mesh(new THREE.CircleGeometry(1,64),poolMat);
-  sourceBowl.name='waterfall-elevated-source';sourceBowl.rotation.x=-Math.PI/2;
-  sourceBowl.position.set(sourceX,sourceY,sourceZ);sourceBowl.scale.set(3.9,2.55,1);
-  waterfallGroup.add(sourceBowl);
-  const sourceLip=new THREE.Mesh(new THREE.TorusGeometry(1,.12,7,64),sandMat);
-  sourceLip.name='waterfall-source-sandy-rim';sourceLip.rotation.x=Math.PI/2;
-  sourceLip.position.set(sourceX,terrainH(sourceX,sourceZ)+.06,sourceZ);
-  sourceLip.scale.set(3.9,2.55,1);waterfallGroup.add(sourceLip);
 
   const impactRing=new THREE.Mesh(new THREE.TorusGeometry(1.55,.08,6,48),new THREE.MeshBasicMaterial({color:0xe8ffff,transparent:true,opacity:.62}));
   impactRing.rotation.x=Math.PI/2;impactRing.position.set(poolX,poolY+.08,poolZ+.25);waterfallGroup.add(impactRing);
