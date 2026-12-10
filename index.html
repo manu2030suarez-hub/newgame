@@ -605,10 +605,10 @@ const mapCanvas=$('islandMap'), mapCtx=mapCanvas.getContext('2d');
 const MAP={minX:-250,maxX:250,minZ:-155,maxZ:245};
 const mapPlayerWorld=new THREE.Vector3();
 let mapTerrainCanvas=null, mapTerrainReady=false;
-const mapBaseScale=1; // 500 píxeles para 500 metros en el mapa base
+const mapBaseScale=.6; // 300 píxeles para 500 metros en el mapa base
 function buildMapTerrain(){
   if(!beach||mapTerrainReady)return;
-  const cv=document.createElement('canvas');cv.width=500;cv.height=400;
+  const cv=document.createElement('canvas');cv.width=300;cv.height=240;
   const ctx=cv.getContext('2d'),img=ctx.createImageData(cv.width,cv.height),px=img.data;
   for(let y=0;y<cv.height;y++){
     const z=MAP.maxZ-(y/(cv.height-1))*(MAP.maxZ-MAP.minZ);
