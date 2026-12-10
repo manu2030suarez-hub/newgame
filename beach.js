@@ -173,7 +173,7 @@ function terrainH(x, z) {
   h += eastShoulderGate * eastShoulderMask * (5.0 + eastShoulderNoise);
 
   // Cordón de acantilados del oeste: una elevación alargada, no una montaña cónica.
-  const westRidgeQ = Math.hypot((x + 185) / 36, (z - 56) / 112);
+  const westRidgeQ = Math.hypot((x + 118) / 31, (z - 56) / 112);
   const westRidgeMask = 1 - ss(.46, 1.20, westRidgeQ);
   const westRidgeNoise = (fbm2(x * .038 + 21, z * .038 + 3) - .5) * 2.0;
   h += westRidgeMask * (17.0 + westRidgeNoise);
@@ -1061,7 +1061,7 @@ function create(scene, renderer, opts = {}) {
     const rock=new THREE.Mesh(rockGeo,rockMat);
     rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
     rock.rotation.set((cliffRand()-.5)*.3,cliffRand()*Math.PI*2,(cliffRand()-.5)*.25);
-    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);
+    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
     colliders.push({x,z,r:Math.max(.7,Math.min(sx,sz)*.62),rx:sx*.78,rz:sz*.78,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
   }
   const lookoutStone=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,.42,7),wetRockMat);
@@ -1105,7 +1105,7 @@ function create(scene, renderer, opts = {}) {
     const rock=new THREE.Mesh(rockGeo,wetRockMat);
     rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
     rock.rotation.set((fallsRand()-.5)*.25,fallsRand()*Math.PI*2,(fallsRand()-.5)*.2);
-    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);
+    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
     colliders.push({x,z,r:Math.max(.48,Math.min(sx,sz)*.62),rx:sx*.75,rz:sz*.75,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
   }
 
