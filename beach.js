@@ -1226,6 +1226,7 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
+    grassTimeUniform.value = safeTime;
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
@@ -1287,7 +1288,95 @@ function create(scene, renderer, opts = {}) {
     if(item.url==='__original_palm_v1__'){attach(buildSharedOriginalPalm(item.seed||101));continue;}
     sharedMapLoader.load(item.url,gltf=>{const root=new THREE.Group();root.add(gltf.scene);attach(root);},undefined,err=>console.warn('No se pudo cargar objeto del mapa compartido:',item.url,err));
   }
-  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup: null, getMapObjects:()=>sharedMapGroup.children, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
+
+  // --- PASTO 3D INSTANCIADO: un único sector cercano al punto inicial ---
+  // Cada instancia es una mata formada por tres hojas cruzadas. El viento se
+  // calcula en el vertex shader: no se actualizan matrices desde JavaScript.
+  const grassTimeUniform = { value: 0 };
+  const grassBladePositions = [], grassBladeUvs = [], grassBladeIndices = [];
+  for (let blade = 0; blade < 3; blade++) {
+    const a = blade * Math.PI / 3;
+    const dx = Math.cos(a), dz = Math.sin(a);
+    const w = .105, lean = .045;
+    const base = grassBladePositions.length / 3;
+    grassBladePositions.push(
+      -dx*w, 0, -dz*w,
+       dx*w, 0,  dz*w,
+       dx*w*.22 + dx*lean, .72, dz*w*.22 + dz*lean,
+      -dx*w*.22 + dx*lean, .72, -dz*w*.22 + dz*lean
+    );
+    grassBladeUvs.push(0,0, 1,0, 1,.1, 0,.1);
+    grassBladeIndices.push(base,base+1,base+2, base,base+2,base+3);
+  }
+  const grassBladeGeo = new THREE.BufferGeometry();
+  grassBladeGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassBladePositions,3));
+  grassBladeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(grassBladeUvs,2));
+  grassBladeGeo.setIndex(grassBladeIndices);
+  grassBladeGeo.computeVertexNormals();
+  const grassMaterial = new THREE.MeshStandardMaterial({
+    color: 0x71964a, roughness: .94, metalness: 0, side: THREE.DoubleSide
+  });
+  grassMaterial.onBeforeCompile = shader => {
+    shader.uniforms.uGrassTime = grassTimeUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\\nuniform float uGrassTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float grassTip = uv.y * uv.y;
+        float grassPhase = uGrassTime * 1.45 + instanceMatrix[3].x * .17 + instanceMatrix[3].z * .13;
+        transformed.x += sin(grassPhase + position.x * 2.4) * .115 * grassTip;
+        transformed.z += cos(grassPhase * .83 + position.z * 2.1) * .085 * grassTip;
+      `);
+  };
+  grassMaterial.customProgramCacheKey = () => 'survival-playa-instanced-grass-wind-v1';
+
+  const grassCenter = { x: 36, z: 0 };
+  const grassRadiusX = 13.5, grassRadiusZ = 12.0;
+  const grassRandom = mulberry32(20261210);
+  const grassMatrices = [];
+  const grassDummy = new THREE.Object3D();
+  const grassQuat = new THREE.Quaternion();
+  const grassScale = new THREE.Vector3();
+  // El sector queda tierra adentro, cerca del spawn. Se descartan arena mojada,
+  // agua, pendientes fuertes y zonas ocupadas por palmeras/rocas/estructuras.
+  for (let attempt = 0; attempt < 9000 && grassMatrices.length < 1550; attempt++) {
+    const angle = grassRandom() * Math.PI * 2;
+    const radius = Math.sqrt(grassRandom());
+    const x = grassCenter.x + Math.cos(angle) * radius * grassRadiusX;
+    const z = grassCenter.z + Math.sin(angle) * radius * grassRadiusZ;
+    const shoreDistance = z - shoreZ(x);
+    if (shoreDistance < 18) continue;
+    const y = terrainH(x, z);
+    if (!Number.isFinite(y) || y < .35) continue;
+    const slopeX = terrainH(x + .65, z) - terrainH(x - .65, z);
+    const slopeZ = terrainH(x, z + .65) - terrainH(x, z - .65);
+    if (Math.hypot(slopeX, slopeZ) > 1.05) continue;
+    const occupied = colliders.some(c => {
+      const rx = Math.max(.6, Number(c.rx) || Number(c.r) || .6) + .42;
+      const rz = Math.max(.6, Number(c.rz) || Number(c.r) || .6) + .42;
+      return Math.abs(x - c.x) < rx && Math.abs(z - c.z) < rz;
+    });
+    if (occupied || harvestPalms.some(p => Math.hypot(x - p.x, z - p.z) < (p.radius || 2.4))) continue;
+    const h = .48 + grassRandom() * .42;
+    const s = .72 + grassRandom() * .62;
+    grassDummy.position.set(x, y + .012, z);
+    grassDummy.rotation.set(0, grassRandom() * Math.PI * 2, 0);
+    grassDummy.scale.set(s, h, s);
+    grassDummy.updateMatrix();
+    grassMatrices.push(grassDummy.matrix.clone());
+  }
+  if (grassMatrices.length) {
+    const grassMesh = new THREE.InstancedMesh(grassBladeGeo, grassMaterial, grassMatrices.length);
+    grassMesh.name = 'near-spawn-instanced-grass';
+    grassMatrices.forEach((matrix, index) => grassMesh.setMatrixAt(index, matrix));
+    grassMesh.instanceMatrix.needsUpdate = true;
+    grassMesh.castShadow = false;
+    grassMesh.receiveShadow = false;
+    grassMesh.frustumCulled = true;
+    grassMesh.userData = { biome: 'grass', area: 'near-spawn', instanceCount: grassMatrices.length };
+    scene.add(grassMesh);
+    grassList.push(grassMesh);
+  }
+  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup: null, getMapObjects:()=>sharedMapGroup.children, isInsideCave: null, heightAt: terrainH, getTerrainHeight: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
 }
 
