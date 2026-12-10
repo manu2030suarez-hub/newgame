@@ -1306,13 +1306,14 @@ function create(scene, renderer, opts = {}) {
       { y: .70, width: .15, bend: .095 },
       { y: 1.0, width: .006, bend: .16 + (blade % 3) * .018 }
     ];
+    const bladeHeightScale = .76 + (blade % 3) * .12;
     for (const row of rows) {
       const centerX = dx * (lean * row.y + row.bend);
       const centerZ = dz * (lean * row.y + row.bend);
       const half = w * row.width;
       grassBladePositions.push(
-        centerX - dz * half, row.y, centerZ + dx * half,
-        centerX + dz * half, row.y, centerZ - dx * half
+        centerX - dz * half, row.y * bladeHeightScale, centerZ + dx * half,
+        centerX + dz * half, row.y * bladeHeightScale, centerZ - dx * half
       );
       grassBladeUvs.push(0, row.y, 1, row.y);
     }
