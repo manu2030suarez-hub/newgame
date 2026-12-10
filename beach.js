@@ -976,10 +976,153 @@ function create(scene, renderer, opts = {}) {
     }
   }
 
-  // Se eliminaron las piedras decorativas de la montaña: las laderas quedan limpias.
+  // --- BIOMAS Y LUGARES DIFERENCIADOS DE LA ISLA ---
+  // Los árboles y palmeras grandes siguen siendo colocación manual desde el editor.
+  // Aquí solo se añaden elementos de bajo coste, senderos y puntos de referencia.
+  const biomeGroup = new THREE.Group();
+  biomeGroup.name = 'island-biome-landmarks';
+  scene.add(biomeGroup);
 
+  const trailMat = new THREE.MeshStandardMaterial({ color:0x66503a, roughness:1, polygonOffset:true, polygonOffsetFactor:-1 });
+  function addTerrainTrail(points, width, name) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(p[0],0,p[1])));
+    const steps = 100, positions = [], indices = [];
+    for(let i=0;i<=steps;i++){
+      const t=i/steps, p=curve.getPoint(t), tangent=curve.getTangent(t).normalize();
+      const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+      for(const sign of [-1,1]){
+        const x=p.x+side.x*width*.5*sign, z=p.z+side.z*width*.5*sign;
+        positions.push(x,terrainH(x,z)+.055,z);
+      }
+      if(i<steps){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setIndex(indices);geo.computeVertexNormals();
+    const mesh=new THREE.Mesh(geo,trailMat);mesh.name=name;mesh.frustumCulled=false;
+    biomeGroup.add(mesh);
+  }
 
-  // La hierba se retiró del juego; las palmeras siguen siendo manuales.
+  // Sendero principal: bahía -> selva -> meseta de ruinas.
+  addTerrainTrail([[10,-31],[1,-12],[-18,5],[-42,24],[-68,43],[-54,65],[-20,84],[18,105],[58,126]],2.15,'trail-bay-jungle-ruins');
+  // Ramal hacia el mirador occidental y otro hacia la cascada oriental.
+  addTerrainTrail([[-68,43],[-91,48],[-112,58],[-124,73]],1.8,'trail-western-wind-lookout');
+  addTerrainTrail([[58,126],[83,103],[105,77],[112,44],[93,10],[76,-17]],1.85,'trail-eastern-waterfall');
+
+  // Playa principal: pequeño campamento de deriva, separado del barco naufragado.
+  const driftwoodMat=new THREE.MeshStandardMaterial({color:0x705039,roughness:.96});
+  const campX=-12,campZ=shoreZ(-12)+5,campY=terrainH(campX,campZ);
+  const logGeo=new THREE.CylinderGeometry(.16,.22,1,7);
+  for(let i=0;i<3;i++){
+    const log=new THREE.Mesh(logGeo,driftwoodMat);
+    log.position.set(campX+(i-1)*1.05,campY+.22,campZ+(i===1?1.05:-.45));
+    log.rotation.set(.04,(i-1)*.12,Math.PI/2+(i-1)*.045);
+    log.scale.set(1,2.5,.9);log.castShadow=true;log.receiveShadow=true;
+    biomeGroup.add(log);
+    colliders.push({x:log.position.x,z:log.position.z,r:.48,rx:1.35,rz:.34,bottom:campY,top:campY+.48,biomeProp:true});
+  }
+  const campStoneMat=new THREE.MeshStandardMaterial({color:0x77776d,roughness:1});
+  for(let i=0;i<7;i++){
+    const a=i/7*Math.PI*2,rad=1.05;
+    const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.25,0),campStoneMat);
+    stone.position.set(campX+Math.cos(a)*rad,campY+.16,campZ+Math.sin(a)*rad);
+    stone.scale.set(1,.7,.85);stone.castShadow=true;biomeGroup.add(stone);
+    colliders.push({x:stone.position.x,z:stone.position.z,r:.27,rx:.28,rz:.28,bottom:campY,top:campY+.35,biomeProp:true});
+  }
+
+  // Selva centro-oeste: helechos bajos y raíces visibles. No se genera césped ni árboles automáticos.
+  const fernMat=new THREE.MeshStandardMaterial({color:0x426b36,roughness:.95,side:THREE.DoubleSide});
+  const fernGeo=new THREE.ConeGeometry(.105,1.0,5,1);
+  const fernCount=84, fernInstances=new THREE.InstancedMesh(fernGeo,fernMat,fernCount);
+  const fernDummy=new THREE.Object3D(), fernRand=mulberry32(61427);
+  let fernPlaced=0, fernTries=0;
+  while(fernPlaced<fernCount && fernTries<fernCount*12){
+    fernTries++;
+    const x=-112+fernRand()*92,z=20+fernRand()*76;
+    if(Math.hypot(x+48,z-(shoreZ(-48)+2.2))<17)continue;
+    if(Math.hypot(terrainH(x+1,z)-terrainH(x-1,z),terrainH(x,z+1)-terrainH(x,z-1))>2.2)continue;
+    const y=terrainH(x,z);
+    fernDummy.position.set(x,y+.34,z);
+    fernDummy.rotation.set((fernRand()-.5)*.28,fernRand()*Math.PI*2,(fernRand()-.5)*.28);
+    fernDummy.scale.set(.72+fernRand()*.5,.55+fernRand()*.6,.72+fernRand()*.5);
+    fernDummy.updateMatrix();fernInstances.setMatrixAt(fernPlaced++,fernDummy.matrix);
+  }
+  fernInstances.count=fernPlaced;fernInstances.castShadow=true;fernInstances.receiveShadow=true;
+  fernInstances.frustumCulled=false;biomeGroup.add(fernInstances);
+
+  // Acantilado occidental: afloramientos rocosos escalonados y un mirador sencillo.
+  const cliffRand=mulberry32(88913);
+  const lookoutX=-123,lookoutZ=72,lookoutY=terrainH(lookoutX,lookoutZ);
+  for(let i=0;i<15;i++){
+    const x=-139+cliffRand()*25,z=28+cliffRand()*82;
+    const slope=Math.hypot(terrainH(x+1,z)-terrainH(x-1,z),terrainH(x,z+1)-terrainH(x,z-1));
+    if(slope>3.2)continue;
+    const sx=1.4+cliffRand()*2.4,sy=1.0+cliffRand()*2.1,sz=1.5+cliffRand()*2.5;
+    const rock=new THREE.Mesh(rockGeo,rockMat);
+    rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
+    rock.rotation.set((cliffRand()-.5)*.3,cliffRand()*Math.PI*2,(cliffRand()-.5)*.25);
+    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);
+    colliders.push({x,z,r:Math.max(.7,Math.min(sx,sz)*.62),rx:sx*.78,rz:sz*.78,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
+  }
+  const lookoutStone=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,.42,7),wetRockMat);
+  lookoutStone.position.set(lookoutX,lookoutY+.21,lookoutZ);lookoutStone.castShadow=true;lookoutStone.receiveShadow=true;
+  biomeGroup.add(lookoutStone);
+  colliders.push({x:lookoutX,z:lookoutZ,r:1.45,rx:1.55,rz:1.55,bottom:lookoutY,top:lookoutY+.5,biomeProp:true});
+
+  // Meseta alta: pequeño conjunto de ruinas antiguas, de piedra erosionada.
+  const ruinGroup=new THREE.Group();ruinGroup.name='ancient-ruins-high-plateau';
+  ruinGroup.userData.mapIcon='🏛️';ruinGroup.userData.mapLabel='Ruinas';
+  ruinGroup.userData.mapPosition={x:58,z:126};
+  biomeGroup.add(ruinGroup);
+  const ruinX=58,ruinZ=126,ruinBase=terrainH(ruinX,ruinZ);
+  const ruinStoneMat=new THREE.MeshStandardMaterial({color:0x77796c,roughness:.98});
+  const mossMat=new THREE.MeshStandardMaterial({color:0x435d39,roughness:1});
+  const pillarGeo=new THREE.CylinderGeometry(.42,.58,3.4,7,1);
+  const pillarSpots=[[-3.2,-2.2],[3.2,-2.2],[-3.2,2.2],[3.2,2.2]];
+  for(let i=0;i<pillarSpots.length;i++){
+    const [ox,oz]=pillarSpots[i],x=ruinX+ox,z=ruinZ+oz,y=terrainH(x,z);
+    const pillar=new THREE.Mesh(pillarGeo,ruinStoneMat);
+    pillar.position.set(x,y+1.7,z);pillar.rotation.z=(i%2?-.035:.025);
+    pillar.castShadow=true;pillar.receiveShadow=true;ruinGroup.add(pillar);
+    colliders.push({x,z,r:.58,rx:.62,rz:.62,bottom:y,top:y+3.5,biomeProp:true});
+    const moss=new THREE.Mesh(new THREE.BoxGeometry(.16,.75,.62),mossMat);
+    moss.position.set(x+.43,y+1.0,z-.08);moss.rotation.z=.12;ruinGroup.add(moss);
+  }
+  const lintel=new THREE.Mesh(new THREE.BoxGeometry(7.3,.58,.9),ruinStoneMat);
+  lintel.position.set(ruinX,ruinBase+3.48,ruinZ-2.2);lintel.castShadow=true;lintel.receiveShadow=true;ruinGroup.add(lintel);
+  const brokenLintel=new THREE.Mesh(new THREE.BoxGeometry(3.8,.42,.82),ruinStoneMat);
+  brokenLintel.position.set(ruinX+1.7,terrainH(ruinX+1.7,ruinZ+2.2)+.55,ruinZ+2.2);
+  brokenLintel.rotation.z=.18;brokenLintel.rotation.y=.12;ruinGroup.add(brokenLintel);
+  colliders.push({x:ruinX,z:ruinZ-2.2,r:3.8,rx:3.8,rz:.55,bottom:ruinBase+3.0,top:ruinBase+4.0,biomeProp:true});
+
+  // La poza/cascada existente conserva su geometría y animación; añadimos rocas húmedas
+  // alrededor de la orilla, sin invadir el canal ni la superficie de baño.
+  const fallsRand=mulberry32(57221);
+  for(let i=0;i<9;i++){
+    const a=i/9*Math.PI*2,rx=6.5+fallsRand()*1.0,rz=4.8+fallsRand()*.8;
+    const x=76+Math.cos(a)*rx,z=-23+Math.sin(a)*rz;
+    const sy=.35+fallsRand()*.42,sx=.75+fallsRand()*.75,sz=.8+fallsRand()*.7;
+    const rock=new THREE.Mesh(rockGeo,wetRockMat);
+    rock.position.set(x,terrainH(x,z)-sy*.12,z);rock.scale.set(sx,sy,sz);
+    rock.rotation.set((fallsRand()-.5)*.25,fallsRand()*Math.PI*2,(fallsRand()-.5)*.2);
+    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);
+    colliders.push({x,z,r:Math.max(.48,Math.min(sx,sz)*.62),rx:sx*.75,rz:sz*.75,bottom:rock.position.y-sy,top:rock.position.y+sy,rock:true,biomeProp:true,mesh:rock});
+  }
+
+  // La cueva existente en la costa suroeste se conserva intacta como gruta de exploración.
+
+  // Paleta y puntos de referencia para las seis zonas: playa, cascada, selva,
+  // acantilado/mirador, gruta y ruinas. Los props nuevos tienen colisión propia.
+  biomeGroup.userData.biomes=[
+    {name:'Bahía tranquila',x:10,z:-31},
+    {name:'Cascada y poza esmeralda',x:76,z:-23},
+    {name:'Selva centro-oeste',x:-68,z:43},
+    {name:'Mirador del viento',x:-123,z:72},
+    {name:'Gruta costera',x:-48,z:shoreZ(-48)+2.2},
+    {name:'Ruinas antiguas',x:58,z:126}
+  ];
+
+  // Se eliminó la generación automática de hierba: las palmeras siguen siendo manuales.
   const grassList = [];
 
 
