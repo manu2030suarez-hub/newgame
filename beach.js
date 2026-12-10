@@ -1305,7 +1305,7 @@ function create(scene, renderer, opts = {}) {
        dx*w*.22 + dx*lean, .72, dz*w*.22 + dz*lean,
       -dx*w*.22 + dx*lean, .72, -dz*w*.22 + dz*lean
     );
-    grassBladeUvs.push(0,0, 1,0, 1,.1, 0,.1);
+    grassBladeUvs.push(0,0, 1,0, 1,1, 0,1);
     grassBladeIndices.push(base,base+1,base+2, base,base+2,base+3);
   }
   const grassBladeGeo = new THREE.BufferGeometry();
@@ -1334,8 +1334,6 @@ function create(scene, renderer, opts = {}) {
   const grassRandom = mulberry32(20261210);
   const grassMatrices = [];
   const grassDummy = new THREE.Object3D();
-  const grassQuat = new THREE.Quaternion();
-  const grassScale = new THREE.Vector3();
   // El sector queda tierra adentro, cerca del spawn. Se descartan arena mojada,
   // agua, pendientes fuertes y zonas ocupadas por palmeras/rocas/estructuras.
   for (let attempt = 0; attempt < 9000 && grassMatrices.length < 1550; attempt++) {
