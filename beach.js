@@ -117,7 +117,7 @@ function terrainEditDeltaAt(x,z){let d=0;for(const e of activeTerrainEdits){cons
 // Se calcula dentro de terrainH para que también coincida con la colisión del jugador.
 function waterfallTerrainDeltaAt(x,z){
   // Poza y cauce excavados en la ladera, a pocos metros del lateral de la cueva.
-  const basinQ=Math.hypot((x+59)/7.2,(z+30)/6.0);
+  const basinQ=Math.hypot((x+59)/7.2,(z+28.3)/5.6);
   const basin=-1.15*(1-ss(.72,1.12,basinQ));
   const along=(1-ss(-23.0,-20.0,z))*ss(-30.5,-26.5,z);
   const channelQ=Math.abs(x+59)/3.25;
@@ -768,7 +768,7 @@ function create(scene, renderer, opts = {}) {
   waterfallGroup.userData.mapLabel='Cascada';
   waterfallGroup.userData.mapPosition={x:-59,z:-30};
   scene.add(waterfallGroup);
-  const waterfallX=-59, waterfallFaceZ=-23.2, poolX=-59, poolZ=-30;
+  const waterfallX=-59, waterfallFaceZ=-26.5, poolX=-59, poolZ=-28.3;
   const poolY=terrainH(poolX,poolZ)+.20;
   const fallTop=terrainH(waterfallX,-20)+.75, fallBottom=poolY+.30;
   const cliffW=9.2, cliffCols=18, cliffRows=14, cliffPos=[], cliffUv=[], cliffIdx=[];
