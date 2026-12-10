@@ -119,7 +119,7 @@ function waterfallTerrainDeltaAt(x,z){
   // Poza y cauce excavados en la ladera, a pocos metros del lateral de la cueva.
   const basinQ=Math.hypot((x+59)/7.2,(z+30)/6.0);
   const basin=-1.15*(1-ss(.72,1.12,basinQ));
-  const along=ss(-20.0,-23.0,z)*(1-ss(-26.5,-30.5,z));
+  const along=(1-ss(-23.0,-20.0,z))*ss(-30.5,-26.5,z);
   const channelQ=Math.abs(x+59)/3.25;
   const channel=-3.6*(1-ss(.68,1.12,channelQ))*along;
   return basin+channel;
