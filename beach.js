@@ -1319,7 +1319,7 @@ function create(scene, renderer, opts = {}) {
   grassMaterial.onBeforeCompile = shader => {
     shader.uniforms.uGrassTime = grassTimeUniform;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\\nuniform float uGrassTime;')
+      .replace('#include <common>', '#include <common>\nuniform float uGrassTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         float grassTip = uv.y * uv.y;
         float grassPhase = uGrassTime * 1.45 + instanceMatrix[3].x * .17 + instanceMatrix[3].z * .13;
