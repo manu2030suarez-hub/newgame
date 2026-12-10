@@ -1111,6 +1111,124 @@ function create(scene, renderer, opts = {}) {
 
   // La cueva existente en la costa suroeste se conserva intacta como gruta de exploración.
 
+
+  // --- REFUERZO VISUAL DE LOS CUATRO BIOMAS ---
+  // Geometría ligera: sin palmeras ni árboles altos automáticos.
+  const shoreRockMat2=new THREE.MeshStandardMaterial({color:0x77766c,roughness:.98});
+  const oldWoodMat2=new THREE.MeshStandardMaterial({color:0x60432f,roughness:.96});
+  const leafMatA=new THREE.MeshStandardMaterial({color:0x294f2c,roughness:.96,side:THREE.DoubleSide});
+  const leafMatB=new THREE.MeshStandardMaterial({color:0x47753a,roughness:.96,side:THREE.DoubleSide});
+  const leafMatC=new THREE.MeshStandardMaterial({color:0x718b49,roughness:.98,side:THREE.DoubleSide});
+
+  // BAHÍA: muelle roto, tablones y rocas erosionadas en los extremos de la playa.
+  const pierX=17,pierZ=shoreZ(pierX)-1.2;
+  const pierDeckMat=new THREE.MeshStandardMaterial({color:0x72563b,roughness:1});
+  for(let row=0;row<7;row++){
+    const z=pierZ-row*1.55,y=Math.max(.08,terrainH(pierX,z)+.22);
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(3.5,.22,1.42),pierDeckMat);
+    plank.position.set(pierX+(row>4?(row-4)*.2:0),y,z);plank.rotation.y=row%2?-.025:.018;
+    plank.castShadow=true;plank.receiveShadow=true;biomeGroup.add(plank);
+  }
+  for(const side of [-1,1])for(let row=0;row<4;row++){
+    const x=pierX+side*1.38,z=pierZ-row*2.25;
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.7,6),oldWoodMat2);
+    post.position.set(x,Math.max(-.1,terrainH(x,z))+.4,z);post.castShadow=true;biomeGroup.add(post);
+    colliders.push({x,z,r:.25,rx:.26,rz:.26,bottom:post.position.y-.86,top:post.position.y+.86,biomeProp:true});
+  }
+  for(let n=0;n<5;n++){
+    const x=pierX+(n-2)*.78,z=pierZ-11-(n%2)*.6;
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(.68,.18,2.7),oldWoodMat2);
+    plank.position.set(x,Math.max(.12,terrainH(x,z)+.18),z);plank.rotation.y=(n-2)*.12;plank.rotation.z=n%2?-.08:.05;
+    plank.castShadow=true;biomeGroup.add(plank);
+  }
+  for(let n=0;n<24;n++){
+    const side=n%2?1:-1,x=side*(25+(n*17)%24),z=shoreZ(x)+1.4+(n*13)%10;
+    const sx=1.2+(n%4)*.42,sy=.6+(n%3)*.34,sz=1.1+(n%5)*.35;
+    const b=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),shoreRockMat2);
+    b.position.set(x,terrainH(x,z)+sy*.25,z);b.scale.set(sx,sy,sz);b.rotation.set(.08*(n%3),n*.71,.06*(n%4));
+    b.castShadow=true;b.receiveShadow=true;biomeGroup.add(b);
+    colliders.push({x,z,r:Math.max(.55,Math.min(sx,sz)*.58),rx:sx*.72,rz:sz*.72,bottom:b.position.y-sy,top:b.position.y+sy,biomeProp:true});
+  }
+
+  // SELVA: sotobosque tropical denso por capas; helechos, arbustos y hojas anchas.
+  const jungleBoostRand=mulberry32(981273),jungleCone=new THREE.ConeGeometry(1,1,6,1);
+  const jungleLayers=[{count:190,h:1.0,w:.9,mat:leafMatA},{count:150,h:1.55,w:1.2,mat:leafMatB},{count:82,h:2.0,w:1.35,mat:leafMatC}];
+  for(const cfg of jungleLayers){
+    const inst=new THREE.InstancedMesh(jungleCone,cfg.mat,cfg.count),dmy=new THREE.Object3D();let placed=0,tries=0;
+    while(placed<cfg.count&&tries<cfg.count*18){
+      tries++;const x=-111+jungleBoostRand()*92,z=24+jungleBoostRand()*83;
+      if(Math.hypot(x+48,z-(shoreZ(-48)+2.2))<19||Math.hypot(x+123,z-72)<13)continue;
+      if(Math.hypot(terrainH(x+1,z)-terrainH(x-1,z),terrainH(x,z+1)-terrainH(x,z-1))>2.45)continue;
+      const h=cfg.h*(.72+jungleBoostRand()*.7),w=cfg.w*(.72+jungleBoostRand()*.72);
+      dmy.position.set(x,terrainH(x,z)+h*.35,z);dmy.rotation.set((jungleBoostRand()-.5)*.3,jungleBoostRand()*Math.PI*2,(jungleBoostRand()-.5)*.3);
+      dmy.scale.set(w*.8,h,w);dmy.updateMatrix();inst.setMatrixAt(placed++,dmy.matrix);
+    }
+    inst.count=placed;inst.frustumCulled=false;biomeGroup.add(inst);
+  }
+  const broadGeo=new THREE.SphereGeometry(1,7,5),broadInst=new THREE.InstancedMesh(broadGeo,leafMatB,190),broadDmy=new THREE.Object3D();
+  let broadPlaced=0,broadTries=0;
+  while(broadPlaced<190&&broadTries<3800){
+    broadTries++;const x=-108+jungleBoostRand()*87,z=28+jungleBoostRand()*75;
+    if(Math.hypot(x+48,z-(shoreZ(-48)+2.2))<18)continue;
+    if(Math.hypot(terrainH(x+1,z)-terrainH(x-1,z),terrainH(x,z+1)-terrainH(x,z-1))>2.4)continue;
+    const h=1+jungleBoostRand()*1.4;broadDmy.position.set(x,terrainH(x,z)+h*.6,z);
+    broadDmy.rotation.set((jungleBoostRand()-.5)*.5,jungleBoostRand()*Math.PI*2,(jungleBoostRand()-.5)*.5);
+    broadDmy.scale.set(.3+jungleBoostRand()*.3,h,.85+jungleBoostRand()*.85);broadDmy.updateMatrix();broadInst.setMatrixAt(broadPlaced++,broadDmy.matrix);
+  }
+  broadInst.count=broadPlaced;broadInst.frustumCulled=false;biomeGroup.add(broadInst);
+
+  // ACANTILADOS: grandes bloques de roca escalonados que coronan el cordón occidental.
+  const cliffBoostRand=mulberry32(551903);
+  for(let n=0;n<42;n++){
+    const t=n/41,x=-143+cliffBoostRand()*30,z=18+t*98+(cliffBoostRand()-.5)*13;
+    const ground=terrainH(x,z),sx=2.2+cliffBoostRand()*3.2,sy=2.4+cliffBoostRand()*4.8,sz=2.4+cliffBoostRand()*3.7;
+    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1,1),shoreRockMat2);
+    rock.position.set(x,ground+sy*.22,z);rock.scale.set(sx,sy,sz);rock.rotation.set((cliffBoostRand()-.5)*.24,cliffBoostRand()*Math.PI*2,(cliffBoostRand()-.5)*.2);
+    rock.castShadow=true;rock.receiveShadow=true;biomeGroup.add(rock);rock.updateMatrixWorld(true);rockMeshes.push(rock);
+    colliders.push({x,z,r:Math.max(1.1,Math.min(sx,sz)*.62),rx:sx*.76,rz:sz*.76,bottom:ground-sy*.3,top:ground+sy*1.3,rock:true,biomeProp:true,mesh:rock});
+  }
+  const lookoutY2=terrainH(-123,72),lookoutDeck=new THREE.Mesh(new THREE.CylinderGeometry(5.8,6.3,.65,10),shoreRockMat2);
+  lookoutDeck.position.set(-123,lookoutY2+.34,72);lookoutDeck.castShadow=true;lookoutDeck.receiveShadow=true;biomeGroup.add(lookoutDeck);
+  for(let n=0;n<9;n++){
+    const a=n/8*Math.PI*1.25-Math.PI*.62,x=-123+Math.cos(a)*5.1,z=72+Math.sin(a)*5.1;
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,1.2,6),oldWoodMat2);
+    post.position.set(x,lookoutY2+1.05,z);post.castShadow=true;biomeGroup.add(post);
+    colliders.push({x,z,r:.24,rx:.25,rz:.25,bottom:lookoutY2+.4,top:lookoutY2+1.7,biomeProp:true});
+  }
+  const lookoutBoard=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.05,.16),oldWoodMat2);
+  lookoutBoard.position.set(-123,lookoutY2+2,77.1);lookoutBoard.castShadow=true;biomeGroup.add(lookoutBoard);
+
+  // RUINAS: recinto arqueológico mayor, seis columnas, muros derruidos y arco.
+  const ruinBoost=new THREE.Group();ruinBoost.name='expanded-ancient-ruins';biomeGroup.add(ruinBoost);
+  const ruinBoostMat=new THREE.MeshStandardMaterial({color:0x858477,roughness:.99});
+  const ruinMossBoost=new THREE.MeshStandardMaterial({color:0x526d3b,roughness:1});
+  const ruinCols=[[-8,-5],[-8,5],[8,-5],[8,5],[-2,-9],[5,9]];
+  for(let n=0;n<ruinCols.length;n++){
+    const [ox,oz]=ruinCols[n],x=58+ox,z=126+oz,y=terrainH(x,z),h=5.2+(n%3)*1.05;
+    const col=new THREE.Mesh(new THREE.CylinderGeometry(.62,.88,h,8,1),ruinBoostMat);
+    col.position.set(x,y+h*.5,z);col.rotation.z=n%2?-.045:.035;col.castShadow=true;col.receiveShadow=true;ruinBoost.add(col);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(1.55,.42,1.5),ruinBoostMat);cap.position.set(x,y+h+.12,z);cap.rotation.y=n*.12;cap.castShadow=true;ruinBoost.add(cap);
+    colliders.push({x,z,r:.82,rx:.88,rz:.88,bottom:y,top:y+h+.4,biomeProp:true});
+    if(n%2===0){const vine=new THREE.Mesh(new THREE.BoxGeometry(.16,1.7,.12),ruinMossBoost);vine.position.set(x+.58,y+h*.48,z+.12);vine.rotation.z=.08;ruinBoost.add(vine);}
+  }
+  const ruinWalls2=[{x:53,z:118,w:13,h:2.8,d:.72,r:0},{x:65,z:127,w:11,h:2.3,d:.7,r:.12},{x:57,z:135,w:15,h:2.5,d:.72,r:-.08}];
+  for(const w of ruinWalls2){
+    const y=terrainH(w.x,w.z),wall=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.h,w.d),ruinBoostMat);
+    wall.position.set(w.x,y+w.h*.5,w.z);wall.rotation.y=w.r;wall.castShadow=true;wall.receiveShadow=true;ruinBoost.add(wall);
+    colliders.push({x:w.x,z:w.z,r:Math.max(w.w,w.d)*.48,rx:w.w*.5,rz:w.d*.7,bottom:y,top:y+w.h,biomeProp:true});
+  }
+  const archY2=terrainH(59,113);
+  for(const ox of [-3.2,3.2]){
+    const leg=new THREE.Mesh(new THREE.BoxGeometry(1,4.8,1),ruinBoostMat);leg.position.set(59+ox,archY2+2.4,113);leg.castShadow=true;ruinBoost.add(leg);
+    colliders.push({x:59+ox,z:113,r:.72,rx:.72,rz:.72,bottom:archY2,top:archY2+5,biomeProp:true});
+  }
+  const archTop2=new THREE.Mesh(new THREE.BoxGeometry(7.6,.85,1.2),ruinBoostMat);archTop2.position.set(59,archY2+5,113);archTop2.rotation.z=-.06;archTop2.castShadow=true;ruinBoost.add(archTop2);
+  for(let n=0;n<24;n++){
+    const a=n*2.399,rad=5+(n%5)*2.2,x=58+Math.cos(a)*rad,z=126+Math.sin(a)*rad,y=terrainH(x,z);
+    const block=new THREE.Mesh(new THREE.BoxGeometry(.9+(n%3)*.45,.55+(n%4)*.22,.8+(n%2)*.4),ruinBoostMat);
+    block.position.set(x,y+.3,z);block.rotation.set(.05*n,.7*n,.08*(n%4));block.castShadow=true;ruinBoost.add(block);
+  }
+
   // Paleta y puntos de referencia para las seis zonas: playa, cascada, selva,
   // acantilado/mirador, gruta y ruinas. Los props nuevos tienen colisión propia.
   biomeGroup.userData.biomes=[
