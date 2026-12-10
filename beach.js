@@ -842,38 +842,6 @@ function create(scene, renderer, opts = {}) {
     biomeGroup.add(log);
     colliders.push({x:log.position.x,z:log.position.z,r:.48,rx:1.35,rz:.34,bottom:campY,top:campY+.48,biomeProp:true});
   }
-  const campStoneMat=new THREE.MeshStandardMaterial({color:0x77776d,roughness:1});
-  for(let i=0;i<7;i++){
-    const a=i/7*Math.PI*2,rad=1.05;
-    const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.25,0),campStoneMat);
-    stone.position.set(campX+Math.cos(a)*rad,campY+.16,campZ+Math.sin(a)*rad);
-    stone.scale.set(1,.7,.85);stone.castShadow=true;biomeGroup.add(stone);
-    colliders.push({x:stone.position.x,z:stone.position.z,r:.27,rx:.28,rz:.28,bottom:campY,top:campY+.35,biomeProp:true});
-  }
-
-  // Meseta alta: pequeño conjunto de ruinas antiguas, de piedra erosionada.
-  const ruinGroup=new THREE.Group();ruinGroup.name='ancient-ruins-high-plateau';
-  ruinGroup.userData.mapIcon='🏛️';ruinGroup.userData.mapLabel='Ruinas';
-  ruinGroup.userData.mapPosition={x:58,z:126};
-  biomeGroup.add(ruinGroup);
-  const ruinX=58,ruinZ=126,ruinBase=terrainH(ruinX,ruinZ);
-  const ruinStoneMat=new THREE.MeshStandardMaterial({color:0x77796c,roughness:.98});
-  const pillarGeo=new THREE.CylinderGeometry(.42,.58,3.4,7,1);
-  const pillarSpots=[[-3.2,-2.2],[3.2,-2.2],[-3.2,2.2],[3.2,2.2]];
-  for(let i=0;i<pillarSpots.length;i++){
-    const [ox,oz]=pillarSpots[i],x=ruinX+ox,z=ruinZ+oz,y=terrainH(x,z);
-    const pillar=new THREE.Mesh(pillarGeo,ruinStoneMat);
-    pillar.position.set(x,y+1.7,z);pillar.rotation.z=(i%2?-.035:.025);
-    pillar.castShadow=true;pillar.receiveShadow=true;ruinGroup.add(pillar);
-    colliders.push({x,z,r:.58,rx:.62,rz:.62,bottom:y,top:y+3.5,biomeProp:true});
-  }
-  const lintel=new THREE.Mesh(new THREE.BoxGeometry(7.3,.58,.9),ruinStoneMat);
-  lintel.position.set(ruinX,ruinBase+3.48,ruinZ-2.2);lintel.castShadow=true;lintel.receiveShadow=true;ruinGroup.add(lintel);
-  const brokenLintel=new THREE.Mesh(new THREE.BoxGeometry(3.8,.42,.82),ruinStoneMat);
-  brokenLintel.position.set(ruinX+1.7,terrainH(ruinX+1.7,ruinZ+2.2)+.55,ruinZ+2.2);
-  brokenLintel.rotation.z=.18;brokenLintel.rotation.y=.12;ruinGroup.add(brokenLintel);
-  colliders.push({x:ruinX,z:ruinZ-2.2,r:3.8,rx:3.8,rz:.55,bottom:ruinBase+3.0,top:ruinBase+4.0,biomeProp:true});
-
   // La cueva existente en la costa suroeste se conserva intacta como gruta de exploración.
 
 
@@ -884,42 +852,12 @@ function create(scene, renderer, opts = {}) {
   const leafMatB=new THREE.MeshStandardMaterial({color:0x47753a,roughness:.96,side:THREE.DoubleSide});
   const leafMatC=new THREE.MeshStandardMaterial({color:0x718b49,roughness:.98,side:THREE.DoubleSide});
 
-  // RUINAS: recinto arqueológico mayor, seis columnas, muros derruidos y arco.
-  const ruinBoost=new THREE.Group();ruinBoost.name='expanded-ancient-ruins';biomeGroup.add(ruinBoost);
-  const ruinBoostMat=new THREE.MeshStandardMaterial({color:0x858477,roughness:.99});
-  const ruinCols=[[-8,-5],[-8,5],[8,-5],[8,5],[-2,-9],[5,9]];
-  for(let n=0;n<ruinCols.length;n++){
-    const [ox,oz]=ruinCols[n],x=58+ox,z=126+oz,y=terrainH(x,z),h=5.2+(n%3)*1.05;
-    const col=new THREE.Mesh(new THREE.CylinderGeometry(.62,.88,h,8,1),ruinBoostMat);
-    col.position.set(x,y+h*.5,z);col.rotation.z=n%2?-.045:.035;col.castShadow=true;col.receiveShadow=true;ruinBoost.add(col);
-    const cap=new THREE.Mesh(new THREE.BoxGeometry(1.55,.42,1.5),ruinBoostMat);cap.position.set(x,y+h+.12,z);cap.rotation.y=n*.12;cap.castShadow=true;ruinBoost.add(cap);
-    colliders.push({x,z,r:.82,rx:.88,rz:.88,bottom:y,top:y+h+.4,biomeProp:true});
-  }
-  const ruinWalls2=[{x:53,z:118,w:13,h:2.8,d:.72,r:0},{x:65,z:127,w:11,h:2.3,d:.7,r:.12},{x:57,z:135,w:15,h:2.5,d:.72,r:-.08}];
-  for(const w of ruinWalls2){
-    const y=terrainH(w.x,w.z),wall=new THREE.Mesh(new THREE.BoxGeometry(w.w,w.h,w.d),ruinBoostMat);
-    wall.position.set(w.x,y+w.h*.5,w.z);wall.rotation.y=w.r;wall.castShadow=true;wall.receiveShadow=true;ruinBoost.add(wall);
-    colliders.push({x:w.x,z:w.z,r:Math.max(w.w,w.d)*.48,rx:w.w*.5,rz:w.d*.7,bottom:y,top:y+w.h,biomeProp:true});
-  }
-  const archY2=terrainH(59,113);
-  for(const ox of [-3.2,3.2]){
-    const leg=new THREE.Mesh(new THREE.BoxGeometry(1,4.8,1),ruinBoostMat);leg.position.set(59+ox,archY2+2.4,113);leg.castShadow=true;ruinBoost.add(leg);
-    colliders.push({x:59+ox,z:113,r:.72,rx:.72,rz:.72,bottom:archY2,top:archY2+5,biomeProp:true});
-  }
-  const archTop2=new THREE.Mesh(new THREE.BoxGeometry(7.6,.85,1.2),ruinBoostMat);archTop2.position.set(59,archY2+5,113);archTop2.rotation.z=-.06;archTop2.castShadow=true;ruinBoost.add(archTop2);
-  for(let n=0;n<24;n++){
-    const a=n*2.399,rad=5+(n%5)*2.2,x=58+Math.cos(a)*rad,z=126+Math.sin(a)*rad,y=terrainH(x,z);
-    const block=new THREE.Mesh(new THREE.BoxGeometry(.9+(n%3)*.45,.55+(n%4)*.22,.8+(n%2)*.4),ruinBoostMat);
-    block.position.set(x,y+.3,z);block.rotation.set(.05*n,.7*n,.08*(n%4));block.castShadow=true;ruinBoost.add(block);
-  }
-
   // Paleta y puntos de referencia para las zonas activas de la isla.
   biomeGroup.userData.biomes=[
     {name:'Bahía tranquila',x:10,z:-31},
     {name:'Selva centro-oeste',x:-68,z:43},
     {name:'Mirador del viento',x:-123,z:72},
-    {name:'Gruta costera',x:-48,z:shoreZ(-48)+2.2},
-    {name:'Ruinas antiguas',x:58,z:126}
+    {name:'Gruta costera',x:-48,z:shoreZ(-48)+2.2}
   ];
 
   // Se eliminó la generación automática de hierba: las palmeras siguen siendo manuales.
