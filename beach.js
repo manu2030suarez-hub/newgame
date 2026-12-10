@@ -168,24 +168,6 @@ function terrainH(x, z) {
   const islandShoreFade=ss(.82,1.0,islandEdge);
   h=lerp(h,-12,islandShoreFade);
 
-  // Brazo de mar elevado: una ensenada amplia entra en la meseta y alimenta el río.
-  // El océano exterior sigue a cota baja; esta bahía alta es una extensión marina tallada en el relieve.
-  const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
-  const fallsSeaCenterZ = fallsShore + 25;
-  const fallsQ = Math.hypot((x - fallsX) / 42, (z - (fallsShore + 22)) / 42);
-  const fallsShelf = 1 - ss(.62, 1.38, fallsQ);
-  const fallsLandGate = ss(fallsShore - 1.2, fallsShore + 1.8, z);
-  const fallsUndulation = (fbm2(x * .038 + 8.4, z * .038 - 2.7) - .5) * 2.2
-    + .7 * Math.sin(x * .045 + z * .025);
-  h += Math.max(0, 25.0 + fallsUndulation) * fallsShelf * fallsLandGate;
-  // Cuenca marina alta, con un brazo lateral abierto, y río tallado hasta el acantilado.
-  const fallsBasinQ = Math.hypot((x - fallsX) / 22, (z - fallsSeaCenterZ) / 21.5);
-  h -= 2.9 * (1 - ss(.78, 1.22, fallsBasinQ));
-  const fallsSeaArmQ = Math.hypot((x - (fallsX + 22)) / 20, (z - fallsSeaCenterZ) / 7.5);
-  h -= 2.35 * (1 - ss(.78, 1.22, fallsSeaArmQ));
-  const fallsChannelQ = Math.hypot((x - fallsX) / 4.6, (z - (fallsShore + 8.5)) / 13.5);
-  h -= 2.9 * (1 - ss(.78, 1.24, fallsChannelQ));
-
   return h + terrainEditDeltaAt(x,z);
 }
 
@@ -785,100 +767,6 @@ function create(scene, renderer, opts = {}) {
   const rockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.075, color:0xb1afa4, roughness:.91, metalness:.01 });
   const wetRockMat = new THREE.MeshStandardMaterial({ map:rockTex, bumpMap:rockBump, bumpScale:.055, color:0x727e7d, roughness:.24, metalness:.035, envMapIntensity:1.1 });
 
-  // Cascada alimentada por una ensenada del propio mar elevada sobre la meseta.
-  const waterfallGroup = new THREE.Group();
-  waterfallGroup.name = 'coastal-waterfall';
-  const fallsX = 76, fallsShore = shoreZ(fallsX), fallsZ = fallsShore + 10;
-  const fallsSeaCenterZ = fallsShore + 25;
-  const fallsWaterLevel = terrainH(fallsX, fallsSeaCenterZ) + .12;
-  const fallsEdgeZ = fallsShore + 1.75;
-  const fallsBottom = 0.08;
-  const fallsHeight = Math.max(8, fallsWaterLevel - fallsBottom);
-
-  const lakeMat = new THREE.MeshStandardMaterial({
-    color: 0x268d9d, roughness: .13, metalness: .08,
-    transparent: true, opacity: .91, side: THREE.DoubleSide
-  });
-  // Ensenada marina elevada: superficie ancha, no una pequeña laguna aislada.
-  const headwaterLake = new THREE.Mesh(new THREE.CircleGeometry(16, 112), lakeMat);
-  headwaterLake.rotation.x = -Math.PI / 2;
-  headwaterLake.scale.set(1.35, 1.30, 1);
-  headwaterLake.position.set(fallsX, fallsWaterLevel, fallsSeaCenterZ);
-  waterfallGroup.add(headwaterLake);
-
-  // Brazo lateral de la ensenada que le da forma de entrada de mar.
-  const seaInletArm = new THREE.Mesh(new THREE.PlaneGeometry(36, 12), lakeMat);
-  seaInletArm.rotation.x = -Math.PI / 2;
-  seaInletArm.position.set(fallsX + 22, fallsWaterLevel - .025, fallsSeaCenterZ);
-  waterfallGroup.add(seaInletArm);
-
-  // Río abierto y continuo desde la ensenada hasta el borde de la cascada.
-  const channelSurface = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 25.5), lakeMat);
-  channelSurface.rotation.x = -Math.PI / 2;
-  channelSurface.position.set(fallsX, fallsWaterLevel - .04, fallsShore + 8.5);
-  waterfallGroup.add(channelSurface);
-
-  const fallsWaterMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float uTime; varying vec2 vUv;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);}
-      void main(){
-        vec2 p=vec2(vUv.x*8.,vUv.y*11.-uTime*4.2);
-        float streak=noise(p*vec2(1.1,1.8))*.5+noise(p*vec2(2.7,3.6))*.32+noise(p*vec2(5.2,7.))*.18;
-        float edge=smoothstep(0.,.035,vUv.x)*smoothstep(1.,.965,vUv.x);
-        float ribbons=.82+.18*sin(vUv.x*125.+noise(p*2.)*5.);
-        float alpha=(.72+streak*.27)*edge*ribbons;
-        vec3 c=mix(vec3(.10,.48,.60),vec3(.91,.99,1.),clamp(streak*1.18+.12,0.,1.));
-        gl_FragColor=vec4(c,alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide
-  });
-  const fallsSheet = new THREE.Mesh(new THREE.PlaneGeometry(17.5, fallsHeight, 1, 72), fallsWaterMat);
-  fallsSheet.position.set(fallsX, fallsBottom + fallsHeight * .5, fallsEdgeZ);
-  fallsSheet.renderOrder = 8;
-  fallsSheet.frustumCulled = false;
-  waterfallGroup.add(fallsSheet);
-
-  const fallsVeilMat = new THREE.MeshBasicMaterial({
-    color: 0xb8edf4, transparent: true, opacity: .22,
-    depthWrite: false, side: THREE.DoubleSide
-  });
-  const fallsVeil = new THREE.Mesh(new THREE.PlaneGeometry(14.5, fallsHeight * .98, 1, 56), fallsVeilMat);
-  fallsVeil.position.set(fallsX + .12, fallsBottom + fallsHeight * .49, fallsEdgeZ - .06);
-  fallsVeil.renderOrder = 9;
-  waterfallGroup.add(fallsVeil);
-
-  const splashMat = new THREE.MeshBasicMaterial({
-    color: 0xe8fbff, transparent: true, opacity: .78,
-    depthWrite: false, side: THREE.DoubleSide
-  });
-  const splash = new THREE.Mesh(new THREE.CircleGeometry(5.4, 56), splashMat);
-  splash.rotation.x = -Math.PI / 2;
-  splash.position.set(fallsX, .14, fallsShore - 2.0);
-  splash.scale.set(1.65, .72, 1);
-  waterfallGroup.add(splash);
-
-  const mistMat = new THREE.PointsMaterial({
-    color: 0xd8f7fb, size: .42, transparent: true, opacity: .46,
-    depthWrite: false, sizeAttenuation: true
-  });
-  const mistPositions = new Float32Array(180 * 3);
-  for (let i = 0; i < 180; i++) {
-    const a = i * 2.399963, r = Math.sqrt((i + .5) / 180) * 6.2;
-    mistPositions[i*3] = fallsX + Math.cos(a) * r;
-    mistPositions[i*3+1] = .35 + (i % 9) * .16;
-    mistPositions[i*3+2] = fallsShore - 1.8 + Math.sin(a) * r * .42;
-  }
-  const mistGeo = new THREE.BufferGeometry();
-  mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPositions, 3));
-  const mist = new THREE.Points(mistGeo, mistMat);
-  waterfallGroup.add(mist);
-  scene.add(waterfallGroup);
-
   // Motas de polvo iluminadas y pequeñas hojas que flotan con la brisa.
   const airCount=54,leafAirCount=16;
   const airPositions=new Float32Array(airCount*3),leafAirPositions=new Float32Array(leafAirCount*3);
@@ -1338,7 +1226,6 @@ function create(scene, renderer, opts = {}) {
     const safeTime = Number.isFinite(time) ? time : 0;
     const storm=THREE.MathUtils.clamp(Number.isFinite(stormIntensity) ? stormIntensity : 0,0,1);
     uTime.value = safeTime * (1 + storm * .055);
-    if (waterfallGroup) { const fallsSheet = waterfallGroup.children[3]; if (fallsSheet?.material?.uniforms?.uTime) fallsSheet.material.uniforms.uTime.value = safeTime; const splash = waterfallGroup.children[5]; if (splash) { const pulse = .94 + .06 * Math.sin(safeTime * 3.1); splash.scale.set(1.65 * pulse, .72 * pulse, 1); } const mist = waterfallGroup.children[6]; if (mist) { mist.position.y = .08 * Math.sin(safeTime * 1.7); mist.rotation.y = safeTime * .035; } }
     updateAmbientAir(pp,safeTime);
     waveImpactCooldown=Math.max(0,waveImpactCooldown-safeDt);
     const shelteredInCave = typeof api.isInsideCave === 'function' && api.isInsideCave(pp.x, pp.z);
@@ -1400,7 +1287,7 @@ function create(scene, renderer, opts = {}) {
     if(item.url==='__original_palm_v1__'){attach(buildSharedOriginalPalm(item.seed||101));continue;}
     sharedMapLoader.load(item.url,gltf=>{const root=new THREE.Group();root.add(gltf.scene);attach(root);},undefined,err=>console.warn('No se pudo cargar objeto del mapa compartido:',item.url,err));
   }
-  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup, getMapObjects:()=>sharedMapGroup.children, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
+  const api = { sunDir, rockMeshes, wreckWalkableMeshes, shipwreckGroup, waterfallGroup: null, getMapObjects:()=>sharedMapGroup.children, isInsideCave: null, heightAt: terrainH, surfaceHeightAt, surfaceInfoAt, rockTopAt, shoreZ, waveHeightAt, constrain, update, consumeWaveImpact, startAudio, setMuted, colliders, harvestPalms, grassPatches: grassList, fellPalm, terrain, water, dome };
   return api;
 }
 
